@@ -7,6 +7,7 @@
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { readdirSync } from 'node:fs';
 import { after, describe, it } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
@@ -19,6 +20,10 @@ import { MODE, PASSWORD } from './harness.ts';
 const skip = MODE !== 'postgres' && 'лише для npm run test:api:db';
 const FIXTURES = 'test/fixtures/db';
 const STARTUP_LINE = /^(structure|seed|background):/;
+/** Міграції структури справжнього `db/`: тест не прив'язаний до 0001–0003, нова не ламає його. */
+const STRUCTURE_FILES = readdirSync('db/migrations').filter((name) =>
+  /^\d{4}-.+\.sql$/.test(name),
+).length;
 
 type Log = Record<string, unknown>;
 
@@ -137,6 +142,16 @@ async function cicRunning(sql: postgres.Sql): Promise<boolean> {
   return rows.length > 0;
 }
 
+/**
+ * Час сервера БД у мс. Тривалість `lock_timeout` міряється тим самим годинником, що й сам
+ * тайм-аут: годинник хоста (Windows + VM Docker) показував 3 с сервера як 2,9 с.
+ */
+async function serverMs(sql: postgres.Sql): Promise<number> {
+  const [row] = await sql<{ ms: number }[]>`
+    select (extract(epoch from clock_timestamp()) * 1000)::float8 as ms`;
+  return row?.ms ?? Number.NaN;
+}
+
 async function until(what: string, check: () => Promise<boolean> | boolean): Promise<void> {
   const deadline = Date.now() + 15_000;
   while (!(await check())) {
@@ -185,9 +200,10 @@ describe('крит. 16: міграції структури до HTTP', { skip }
     const db = await database();
     await db.sql`create table t (id integer)`;
     const release = await hold(db.sql, 'read write', (tx) => tx`lock table t in access share mode`);
-    const started = performance.now();
+    // Окреме з'єднання тесту (не те, що тримає lock): мітки часу до старту й після відмови.
+    const started = await serverMs(db.sql);
     const failure = await startFailure(db.url, `${FIXTURES}/lock-timeout`);
-    const elapsed = performance.now() - started;
+    const elapsed = (await serverMs(db.sql)) - started;
     await release();
     assert.ok(failure instanceof MigrationError, String(failure));
     assert.equal(failure.file, '0001-add-column.sql');
@@ -389,10 +405,10 @@ describe('крит. 21: перерваний індекс', { skip }, () => {
 });
 
 describe('крит. 22: лог старту', { skip }, () => {
-  it('справжній db/ поверх 0001–0003: нічого нового — три рядки', async () => {
+  it('справжній db/, повторний старт: нічого нового — три рядки', async () => {
     const db = await database();
     const first = await start(db.url, 'db');
-    assert.ok(messages(first.logs).includes('structure: applied 3'));
+    assert.ok(messages(first.logs).includes(`structure: applied ${String(STRUCTURE_FILES)}`));
     await first.app.close();
 
     const second = await start(db.url, 'db');
