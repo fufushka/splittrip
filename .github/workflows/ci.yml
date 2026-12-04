@@ -1,0 +1,254 @@
+# CI і CD SplitTrip: spec лаби 4, крит. 1–4, 8–11, 13, 15; architecture.md лаби 4, розд. 2–5;
+# ADR-0025, ADR-0026. Ім'я job = контекст обов'язкової перевірки ruleset
+# (.github/rulesets/main.json, ADR-0027); `deploy` не обов'язковий.
+name: CI
+
+# Без фільтрів `paths`: інакше обов'язкові перевірки висять у Pending (розд. 2).
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # C1, C3
+  style:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run format:check
+      - run: npm run hygiene
+
+  # C2
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+
+  # C5–C8 (C7 — усередині smoke)
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run boundaries
+      - run: npm run smoke
+
+  # C11, C13, C14. Supabase у Docker на раннері піднімає сам `npm test` через
+  # `npm run db:start` (ADR-0020, ADR-0024); раннер не бачить БД стейджу (крит. 15).
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run test:api
+      - run: npm run coverage
+      - run: npm test
+
+  # C4 на кожному коміті PR чи push у `main` (розд. 3).
+  commits:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      # Node 24 потрібен для .ts-скрипта. Без `cache: npm`: `npm ci` тут немає (розд. 3), а
+      # без каталогу кешу npm post-крок setup-node може впасти.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: npm run commit-msg для кожного коміту діапазону
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
+        run: |
+          set -euo pipefail
+          case "$EVENT" in
+            # base.sha може відставати від main, тож — origin/main.
+            pull_request) range=("origin/main..$PR_HEAD") ;;
+            push)
+              # Нульовий before (нова гілка) — лише сам after.
+              if [[ $BEFORE =~ ^0+$ ]]; then
+                range=(--no-walk "$AFTER")
+              else
+                range=("$BEFORE..$AFTER")
+              fi
+              ;;
+            workflow_dispatch) range=(origin/main..HEAD) ;;
+            *)
+              echo "::error::Непередбачена подія $EVENT"
+              exit 1
+              ;;
+          esac
+          # Окреме присвоєння: помилка git — провал, а не «0 комітів» (checks.md).
+          shas=$(git rev-list --reverse "${range[@]}")
+          if [[ -z $shas ]]; then count=0; else count=$(wc -l <<< "$shas"); fi
+          echo "C4: діапазон ${range[*]}, комітів: $count"
+          failed=0
+          for sha in $shas; do
+            echo "== $sha"
+            git log -1 --format=%B "$sha" > "$RUNNER_TEMP/msg"
+            npm run commit-msg -- "$RUNNER_TEMP/msg" || failed=1
+          done
+          exit $failed
+
+  # C16: образ збирається й стартує, без публікації (розд. 5.1).
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: >-
+          docker build --platform linux/amd64 --build-arg APP_VERSION="$GITHUB_SHA"
+          -t "splittrip:$GITHUB_SHA" .
+      - run: >-
+          docker run -d --name smoke -p 3000:3000 -e STORAGE=memory -e PORT=3000
+          "splittrip:$GITHUB_SHA"
+      - name: Smoke контейнера — GET /health 200 за ≤ 30 с, GET /version = SHA
+        run: |
+          set -euo pipefail
+          health=000
+          for _ in $(seq 1 30); do
+            health=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/health) || health=000
+            if [[ $health == 200 ]]; then break; fi
+            sleep 1
+          done
+          if [[ $health != 200 ]]; then
+            echo "::error::GET /health не відповів 200 за 30 с (останній код: $health)"
+            docker logs smoke
+            exit 1
+          fi
+          # /version віддає {"version":"<sha>"}: порівнюється саме поле version.
+          version=$(curl -sS http://127.0.0.1:3000/version | jq -r '.version') || version=''
+          echo "GET /version → $version"
+          if [[ $version != "$GITHUB_SHA" ]]; then
+            echo "::error::GET /version = '$version', очікувано $GITHUB_SHA"
+            docker logs smoke
+            exit 1
+          fi
+      - name: Прибрати контейнер smoke
+        if: always()
+        run: docker rm -f smoke
+
+  # C17
+  migrations:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint:migrations
+
+  # CD на стейдж (крит. 8–11; розд. 5.2): лише push у main і workflow_dispatch, після
+  # зелених семи jobs. Єдиний job із правом писати в GHCR і з секретом deploy hook.
+  deploy:
+    needs: [style, lint, build, test, commits, image, migrations]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
+    env:
+      IMAGE: ghcr.io/fufushka/splittrip:${{ github.sha }}
+      # Плейсхолдер: точну адресу уточнить автор після створення сервісу Render (розд. 6).
+      STAGING_URL: https://splittrip-staging.onrender.com
+    steps:
+      - uses: actions/checkout@v7
+      - name: docker login ghcr.io
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      # Образ збирається ще раз, бо крит. 8 вимагає збірки в deploy (розд. 5.2).
+      - run: docker build --platform linux/amd64 --build-arg APP_VERSION="$GITHUB_SHA" -t "$IMAGE" .
+      - run: docker push "$IMAGE"
+      - name: Deploy hook Render з imgURL
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          set -euo pipefail
+          if [[ -z ${RENDER_DEPLOY_HOOK_URL:-} ]]; then
+            echo "::error::Секрет RENDER_DEPLOY_HOOK_URL не задано (architecture.md лаби 4, розд. 5.3: створити сервіс Render, потім gh secret set RENDER_DEPLOY_HOOK_URL). Образ $IMAGE уже в GHCR."
+            exit 1
+          fi
+          # 10 хв на /version = SHA рахуються від hook (крит. 10).
+          echo "HOOK_AT=$(date +%s)" >> "$GITHUB_ENV"
+          # URL hook містить ключ: у лог не друкується, -v і set -x тут не вмикати.
+          code=$(curl -sS -o "$RUNNER_TEMP/hook.json" -w '%{http_code}' --get \
+            --data-urlencode "imgURL=$IMAGE" "$RENDER_DEPLOY_HOOK_URL")
+          case "$code" in
+            200) echo "Render: деплой почато, deploy.id = $(jq -r '.deploy.id' "$RUNNER_TEMP/hook.json")" ;;
+            202) echo "Render: 202 — інший деплой іде, цей у черзі; далі опитування" ;;
+            *)
+              echo "::error::Deploy hook Render відповів $code (очікувано 200 або 202)"
+              exit 1
+              ;;
+          esac
+      - name: Чекати на стейджі /version = SHA і /ready 200 (≤ 10 хв від hook)
+        run: |
+          set -euo pipefail
+          deadline=$((HOOK_AT + 600))
+          echo "час · код · version ($STAGING_URL/version, очікувано $GITHUB_SHA)"
+          while true; do
+            if (($(date +%s) >= deadline)); then
+              echo "::error::За 10 хв від deploy hook стейдж не віддав /version = $GITHUB_SHA з /ready 200"
+              exit 1
+            fi
+            : > "$RUNNER_TEMP/version.json"
+            # Перший запит будить сервіс Free — до 90 с.
+            code=$(curl -s -o "$RUNNER_TEMP/version.json" -w '%{http_code}' --max-time 90 \
+              "$STAGING_URL/version") || code=000
+            version=$(jq -r '.version // empty' "$RUNNER_TEMP/version.json" 2> /dev/null) || version=''
+            echo "$(date -u +%H:%M:%S) · $code · ${version:--}"
+            if [[ $code == 200 && $version == "$GITHUB_SHA" ]]; then
+              ready=$(curl -s -o /dev/null -w '%{http_code}' --max-time 90 "$STAGING_URL/ready") || ready=000
+              echo "$(date -u +%H:%M:%S) · /ready · $ready"
+              if [[ $ready == 200 ]]; then
+                echo "Стейдж віддає $GITHUB_SHA, /ready 200"
+                exit 0
+              fi
+            fi
+            sleep 5
+          done
