@@ -1,5 +1,5 @@
 ---
-status: запропоновано
+status: прийнято
 date: 2026-12-05
 decision-makers: Dima Pustolyakov
 ---
