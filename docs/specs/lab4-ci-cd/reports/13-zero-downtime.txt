@@ -1,0 +1,22 @@
+# Відтворити: gh run view 47450197797 --repo fufushka/splittrip --log --job 145450468995 | grep -E ' · |Render:'
+#   + Render Dashboard → splittrip-staging → Settings → Health Check Path; Events і Logs деплою dep-dc9l63avcj2c7388lve0
+# Крит. 13 (blue-green): Render переводить трафік на нову версію лише після GET /ready 200 (Health Check Path = /ready,
+# architecture лаби 4, розд. 6). Доказ — опитування стейджу кожні 5 с під час деплою 11d98c1: кожна відповідь 200,
+# версія без проміжку змінюється зі старої (87ea426) на нову (11d98c1); жодного коду ≠ 200 і жодного тайм-ауту.
+# Перед «Your service is live» Render сам викликає GET /ready (лог першого старту, звіт 22, ai/lab4/017).
+
+$ gh run view 47450197797 --log --job 145450468995   (крок опитування)
+Render: деплой почато, deploy.id = dep-dc9l63avcj2c7388lve0
+час · код · version (https://splittrip-staging.onrender.com/version, очікувано 11d98c16125a871afa44d39c1cf28d87e7f3c8a5)
+23:55:57 · 200 · 87ea426db8f548b8dc2f5c3d340d9039d94700b1
+23:56:02 · 200 · 87ea426db8f548b8dc2f5c3d340d9039d94700b1
+23:56:07 · 200 · 87ea426db8f548b8dc2f5c3d340d9039d94700b1
+23:56:12 · 200 · 87ea426db8f548b8dc2f5c3d340d9039d94700b1
+23:56:18 · 200 · 11d98c16125a871afa44d39c1cf28d87e7f3c8a5
+23:56:18 · /ready · 200
+Стейдж віддає 11d98c16125a871afa44d39c1cf28d87e7f3c8a5, /ready 200
+
+# Лог першого старту на Render (ai/lab4/017): health check /ready → live
+{"level":30,"time":1796427497673,"pid":1,"hostname":"srv-dc9ksp7avr4c73d5ee7g-hibernate-676f7c5c8c-h52rl","processId":"01a2436c-4036-729b-9de4-966b9f819b6d","method":"GET","url":"/ready","statusCode":200,"responseTimeMs":147,"msg":"request completed"}
+{"level":30,"time":1796427497822,"pid":1,"hostname":"srv-dc9ksp7avr4c73d5ee7g-hibernate-676f7c5c8c-h52rl","processId":"01a2436c-40cb-7295-a6eb-df29caf1eff2","method":"GET","url":"/ready","statusCode":200,"responseTimeMs":147,"msg":"request completed"}
+==> Your service is live 🎉

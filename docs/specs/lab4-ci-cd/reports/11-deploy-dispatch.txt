@@ -1,0 +1,30 @@
+# Відтворити: gh run view 47450197797 --repo fufushka/splittrip --json conclusion,jobs; gh run view 47450197797 --repo fufushka/splittrip --log --job 145450468995
+# Крит. 8, 10, 11: workflow_dispatch HEAD гілки feature/lab4-ci-cd (11d98c16125a871afa44d39c1cf28d87e7f3c8a5) до мерджу тим самим
+# шляхом, що й push у main: сім обов'язкових jobs → deploy (збірка, push у GHCR, deploy hook з imgURL,
+# опитування /version і /ready). Від hook (23:55:57) до /version = SHA і /ready 200 — 21 с (≤ 10 хв).
+# https://github.com/fufushka/splittrip/actions/runs/47450197797
+
+$ gh run view 47450197797 --json conclusion,jobs
+conclusion: success
+  commits · success · 2026-12-04T23:52:58Z → 2026-12-04T23:53:15Z
+  test · success · 2026-12-04T23:52:58Z → 2026-12-04T23:54:41Z
+  build · success · 2026-12-04T23:52:58Z → 2026-12-04T23:53:28Z
+  migrations · success · 2026-12-04T23:52:58Z → 2026-12-04T23:53:24Z
+  lint · success · 2026-12-04T23:52:58Z → 2026-12-04T23:53:26Z
+  image · success · 2026-12-04T23:52:59Z → 2026-12-04T23:54:03Z
+  style · success · 2026-12-04T23:52:58Z → 2026-12-04T23:53:19Z
+  deploy · success · 2026-12-04T23:54:44Z → 2026-12-04T23:56:20Z
+
+$ gh run view 47450197797 --log --job 145450468995   (вибрані рядки, ехо скрипта кроків опущено)
+docker login ghcr.io | 2026-12-04T23:54:47.3980771Z Login Succeeded
+Run docker build --platform linux/amd64 --build-arg APP_VERSION="$GITHUB_SHA" -t "$IMAGE" . | 2026-12-04T23:55:46.2373035Z #16 naming to ghcr.io/fufushka/splittrip:11d98c16125a871afa44d39c1cf28d87e7f3c8a5 done
+Run docker push "$IMAGE" | 2026-12-04T23:55:55.4469939Z 11d98c16125a871afa44d39c1cf28d87e7f3c8a5: digest: sha256:fbe123e81475d0595af6a97826b6fda7115121317ee6a352d9e68931014c7e2b size: 2410
+Deploy hook Render з imgURL | 2026-12-04T23:55:57.4198241Z Render: деплой почато, deploy.id = dep-dc9l63avcj2c7388lve0
+Чекати на стейджі /version = SHA і /ready 200 (≤ 10 хв від hook) | 2026-12-04T23:55:57.4325033Z час · код · version (https://splittrip-staging.onrender.com/version, очікувано 11d98c16125a871afa44d39c1cf28d87e7f3c8a5)
+Чекати на стейджі /version = SHA і /ready 200 (≤ 10 хв від hook) | 2026-12-04T23:55:57.5814012Z 23:55:57 · 200 · 87ea426db8f548b8dc2f5c3d340d9039d94700b1
+Чекати на стейджі /version = SHA і /ready 200 (≤ 10 хв від hook) | 2026-12-04T23:56:02.6830966Z 23:56:02 · 200 · 87ea426db8f548b8dc2f5c3d340d9039d94700b1
+Чекати на стейджі /version = SHA і /ready 200 (≤ 10 хв від hook) | 2026-12-04T23:56:07.8699432Z 23:56:07 · 200 · 87ea426db8f548b8dc2f5c3d340d9039d94700b1
+Чекати на стейджі /version = SHA і /ready 200 (≤ 10 хв від hook) | 2026-12-04T23:56:12.9984096Z 23:56:12 · 200 · 87ea426db8f548b8dc2f5c3d340d9039d94700b1
+Чекати на стейджі /version = SHA і /ready 200 (≤ 10 хв від hook) | 2026-12-04T23:56:18.0927737Z 23:56:18 · 200 · 11d98c16125a871afa44d39c1cf28d87e7f3c8a5
+Чекати на стейджі /version = SHA і /ready 200 (≤ 10 хв від hook) | 2026-12-04T23:56:18.3574254Z 23:56:18 · /ready · 200
+Чекати на стейджі /version = SHA і /ready 200 (≤ 10 хв від hook) | 2026-12-04T23:56:18.3585239Z Стейдж віддає 11d98c16125a871afa44d39c1cf28d87e7f3c8a5, /ready 200

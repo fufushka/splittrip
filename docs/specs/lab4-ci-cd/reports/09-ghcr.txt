@@ -1,0 +1,18 @@
+# Відтворити: gh api users/fufushka/packages/container/splittrip --jq '{visibility}'; gh api users/fufushka/packages/container/splittrip/versions; gh run list --repo fufushka/splittrip --workflow CI --json databaseId,event,headSha,conclusion
+# Крит. 9: образ ghcr.io/fufushka/splittrip, тег — повний SHA. Кожен тег відповідає прогону workflow_dispatch
+# гілки лаби 4 (тлумачення 009, п. 30); тегів із прогонів pull_request немає (у jobs PR deploy пропущено).
+#   87ea426… — dispatch 47446912354: push у GHCR пройшов, hook упав (секрету ще не було, розд. 5.3, п. 2);
+#   11d98c1… — dispatch 47450197797: зелений (звіт 11).
+# Розбіжність з розд. 5.3, п. 3: перша публікація одразу public — пакет успадкував видимість публічного репозиторію.
+
+$ gh api users/fufushka/packages/container/splittrip
+{"created_at":"2026-12-04T23:31:33Z","name":"splittrip","repository":"fufushka/splittrip","visibility":"public"}
+$ gh api users/fufushka/packages/container/splittrip/versions
+11d98c16125a871afa44d39c1cf28d87e7f3c8a5 · sha256:fbe123e81475d0595af6a97826b6fda7115121317ee6a352d9e68931014c7e2b · 2026-12-04T23:55:55Z
+87ea426db8f548b8dc2f5c3d340d9039d94700b1 · sha256:3590e6d36624a0eaf7975ffb7b869f16accba753426fe85b627ada198a01e98e · 2026-12-04T23:31:33Z
+$ gh run list --workflow CI --json databaseId,event,headSha,conclusion,createdAt
+47450197797 · workflow_dispatch · 11d98c16125a871afa44d39c1cf28d87e7f3c8a5 · success · 2026-12-04T23:52:54Z
+47448746598 · pull_request · 11d98c16125a871afa44d39c1cf28d87e7f3c8a5 · success · 2026-12-04T23:41:29Z
+47447613823 · pull_request · d94faec7e28f7db6a1427f5e416f74f5853ceb5f · success · 2026-12-04T23:32:53Z
+47446912354 · workflow_dispatch · 87ea426db8f548b8dc2f5c3d340d9039d94700b1 · failure · 2026-12-04T23:27:41Z
+47446360356 · pull_request · 87ea426db8f548b8dc2f5c3d340d9039d94700b1 · success · 2026-12-04T23:23:33Z
