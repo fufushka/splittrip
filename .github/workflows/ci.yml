@@ -230,25 +230,36 @@ jobs:
         run: |
           set -euo pipefail
           deadline=$((HOOK_AT + 600))
-          echo "час · код · version ($STAGING_URL/version, очікувано $GITHUB_SHA)"
-          while true; do
-            if (($(date +%s) >= deadline)); then
+          # left — залишок до дедлайну, не більше 90 с (перший запит будить сервіс Free);
+          # залишку немає → провал (крит. 10: зелений лише за ≤ 10 хв від hook).
+          remaining() {
+            left=$((deadline - $(date +%s)))
+            if ((left <= 0)); then
               echo "::error::За 10 хв від deploy hook стейдж не віддав /version = $GITHUB_SHA з /ready 200"
               exit 1
             fi
+            if ((left > 90)); then left=90; fi
+          }
+          echo "час · код · version ($STAGING_URL/version, очікувано $GITHUB_SHA)"
+          while true; do
+            remaining
             : > "$RUNNER_TEMP/version.json"
-            # Перший запит будить сервіс Free — до 90 с.
-            code=$(curl -s -o "$RUNNER_TEMP/version.json" -w '%{http_code}' --max-time 90 \
+            code=$(curl -s -o "$RUNNER_TEMP/version.json" -w '%{http_code}' --max-time "$left" \
               "$STAGING_URL/version") || code=000
             version=$(jq -r '.version // empty' "$RUNNER_TEMP/version.json" 2> /dev/null) || version=''
             echo "$(date -u +%H:%M:%S) · $code · ${version:--}"
             if [[ $code == 200 && $version == "$GITHUB_SHA" ]]; then
-              ready=$(curl -s -o /dev/null -w '%{http_code}' --max-time 90 "$STAGING_URL/ready") || ready=000
+              remaining
+              ready=$(curl -s -o /dev/null -w '%{http_code}' --max-time "$left" "$STAGING_URL/ready") || ready=000
               echo "$(date -u +%H:%M:%S) · /ready · $ready"
               if [[ $ready == 200 ]]; then
+                # Відповідь, що прийшла вже після межі, зеленим не рахується.
+                remaining
                 echo "Стейдж віддає $GITHUB_SHA, /ready 200"
                 exit 0
               fi
             fi
-            sleep 5
+            # Пауза 5 с, але не за межу: провал — у момент дедлайну, а не пізніше.
+            remaining
+            sleep "$((left < 5 ? left : 5))"
           done
