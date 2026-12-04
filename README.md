@@ -47,6 +47,7 @@ npm run check   # усі перевірки: формат, лінт, чисто�
 | `npm run mutation [-- before\|after]` | Мутації Stryker (C15); з `before`/`after` — звіт `reports/mutation-<arg>.txt` лаби 3 |
 | `npm run db:start` / `db:stop` | Локальний Supabase у Docker: Postgres `54322`, API `54321` |
 | `npm run db:migrate` | Міграції `db/migrations/` на `DATABASE_URL` (типово — локальний Supabase) |
+| `npm run lint:migrations` | Лінтер міграцій squawk (C17): структура з `0004`, `db/data`, `db/indexes`; код 1 — порушення, 2 — не вдалося перевірити |
 | `npm run test:api:db` | Ті самі API-тести + тести БД на `STORAGE=postgres` в окремій базі `run_<id>` (C12) |
 | `npm run report:db` | Звіт поведінки на БД: ретраї, збої, fail-fast, N+1 → `reports/09-db-behaviour.txt` |
 | `npm run ai-trace` | Показує коміти для кожного промпту в `ai/` |
@@ -122,6 +123,7 @@ Hook-и підключаються під час `npm ci` (скрипт `prepare
 | `jose` | Перевірка й (у фейку) підпис JWT Supabase Auth ([ADR-0017](docs/adr/0017-supabase-auth-http-and-jwks.md)) |
 | `postgres` | Драйвер Postgres: SQL tagged templates, пул, транзакції ([ADR-0015](docs/adr/0015-postgres-js-driver.md)) |
 | `supabase` | CLI локального Supabase у Docker для ізольованого середовища ([ADR-0020](docs/adr/0020-sql-migrations-and-isolated-db.md)) |
+| `squawk-cli` | Лінтер міграцій Postgres — перевірка C17, `npm run lint:migrations`: ловить індекс без `CONCURRENTLY`, `DROP`/`RENAME` колонки, `NOT NULL` без default ([ADR-0029](docs/adr/0029-squawk-migration-linter.md)) |
 | `typescript` | Статичний аналіз типів і збірка `dist/`; ~6.0 через typescript-eslint ([ADR-0001](docs/adr/0001-typescript-on-node-24.md)) |
 | `@types/node` | Типи вбудованих модулів Node 24 |
 | `prettier` | Форматер коду й конфігів — перевірка C1 ([ADR-0005](docs/adr/0005-prettier-eslint-tsc.md)) |

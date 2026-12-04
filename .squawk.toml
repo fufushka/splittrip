@@ -1,0 +1,5 @@
+# squawk — лінтер міграцій, C17 (ADR-0029; architecture лаби 4, розд. 8).
+# Версія — як major_version у supabase/config.toml.
+pg_version = "17"
+# Тайм-аути ставить раннер міграцій, а не файл (ADR-0028; standarts/migrations.md).
+excluded_rules = ["require-lock-timeout", "require-statement-timeout"]
