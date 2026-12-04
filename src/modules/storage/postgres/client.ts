@@ -10,12 +10,19 @@ import { SourceUnavailableError } from '../../trips/index.ts';
 
 export type Sql = postgres.Sql;
 export type Tx = postgres.TransactionSql;
+/** Зарезервована сесія пулу: `sql.reserve()` (фоновий виконавець, architecture.md лаби 4, 7.4). */
+export type Session = postgres.ReservedSql;
 
 export interface PostgresConfig {
   readonly url: string;
   /** `false` для Supavisor transaction mode: prepared statements там не підтримуються. */
   readonly prepare: boolean;
   readonly maxConnections?: number;
+  /**
+   * Закрити з'єднання після стільки секунд простою; `0` — ніколи. Типово 30; фону потрібен 0,
+   * інакше разом із сесією зник би advisory lock (architecture.md лаби 4, розд. 7.4, п. 2).
+   */
+  readonly idleTimeout?: number;
   /** Кожен запит до БД — для лічильника N+1 у тестах (spec, крит. 10). */
   readonly onQuery?: (query: string) => void;
 }
@@ -42,7 +49,8 @@ const CONNECTION_ERRORS = new Set([
 /** Не повторюємо, але це теж «джерело недоступне», а не помилка клієнта: → 503. */
 const UNAVAILABLE_SQLSTATE = new Set(['57014', '55P03', '57P01', '57P02', '57P03', '53300']);
 
-function errorCode(error: unknown): string | undefined {
+/** SQLSTATE помилки Postgres чи код помилки з'єднання; інакше `undefined`. */
+export function errorCode(error: unknown): string | undefined {
   const code = (error as { code?: unknown } | null)?.code;
   return typeof code === 'string' ? code : undefined;
 }
@@ -88,7 +96,7 @@ export function connect(config: PostgresConfig): Sql {
     prepare: config.prepare,
     max: config.maxConnections ?? 10,
     connect_timeout: 5,
-    idle_timeout: 30,
+    idle_timeout: config.idleTimeout ?? 30,
     connection: { application_name: 'splittrip' },
     onnotice: () => undefined,
     ...(onQuery === undefined
