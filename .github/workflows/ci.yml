@@ -193,7 +193,7 @@ jobs:
       cancel-in-progress: false
     env:
       IMAGE: ghcr.io/fufushka/splittrip:${{ github.sha }}
-      # Плейсхолдер: точну адресу уточнить автор після створення сервісу Render (розд. 6).
+      # Адреса сервісу Render (architecture.md лаби 4, розд. 6; звіт 12).
       STAGING_URL: https://splittrip-staging.onrender.com
     steps:
       - uses: actions/checkout@v7
