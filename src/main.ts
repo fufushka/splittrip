@@ -1,6 +1,7 @@
 /**
- * Точка входу процесу: складає застосунок (compose.ts) і запускає сервер. Недоступна БД чи
- * неповна конфігурація на старті — зрозуміле повідомлення й код виходу 1 (spec, крит. 9).
+ * Точка входу процесу: складає застосунок (compose.ts) і запускає сервер. Недоступна БД,
+ * неповна конфігурація чи помилка міграції на старті — зрозуміле повідомлення й код виходу 1
+ * ще до HTTP (spec, крит. 9; spec лаби 4, крит. 16–17).
  */
 import { composeApp } from './compose.ts';
 
@@ -15,6 +16,8 @@ try {
     });
   }
   await app.server.listen({ port, host });
+  // Дані й індекси — у фоні після старту HTTP (architecture.md лаби 4, розд. 7.2, 7.4).
+  void app.startBackground();
 } catch (error) {
   const cause =
     error instanceof Error && error.cause instanceof Error ? `: ${error.cause.message}` : '';

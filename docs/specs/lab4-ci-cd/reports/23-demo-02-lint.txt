@@ -1,0 +1,39 @@
+# Відтворити: gh run view 47453996546 --repo fufushka/splittrip --log-failed; gh run view 47453996546 --repo fufushka/splittrip --json jobs; gh pr view 5 --repo fufushka/splittrip --json mergeStateStatus; gh run view 47454279535 --repo fufushka/splittrip --json jobs
+# Крит. 23 (spec-fix-01): демо-PR #5 https://github.com/fufushka/splittrip/pull/5, сценарій 2 — невикористана змінна в sum (src/modules/money/index.ts) — C2, ESLint.
+# Порушення → червоний лише job lint, PR BLOCKED → revert → усі сім jobs зелені (deploy на PR пропущено).
+# Коміти зроблено на сервері через gh api (architecture.md лаби 4, розд. 10).
+
+## Порушення · коміт bf364aff750da9401cb0090df8ed5498f890be20 · run 47453996546
+refactor(money): додати невикористану змінну в sum для демо lint
+$ gh run view 47453996546 --json jobs
+  build success
+  commits success
+  deploy skipped
+  image success
+  lint failure
+  migrations success
+  style success
+  test success
+$ gh pr view 5 --json mergeStateStatus
+  BLOCKED
+$ gh run view 47453996546 --log-failed   (вибрані рядки)
+  npm run lint
+  > splittrip@0.1.0 lint
+  > eslint --max-warnings=0 .
+  /home/runner/work/splittrip/splittrip/src/modules/money/index.ts
+  ##[error]  30:9  error  'count' is assigned a value but never used  @typescript-eslint/no-unused-vars
+  ✖ 1 problem (1 error, 0 warnings)
+
+## Revert · коміт 3764a9ff8ad66c3a950d94af291043ec8e78088a · run 47454279535
+Revert "refactor(money): додати невикористану змінну в sum для демо lint"
+$ gh run view 47454279535 --json jobs
+  build success
+  commits success
+  deploy skipped
+  image success
+  lint success
+  migrations success
+  style success
+  test success
+$ gh pr view 5 --json mergeStateStatus
+  CLEAN

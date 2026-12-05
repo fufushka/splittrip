@@ -1,0 +1,39 @@
+# Відтворити: gh run view 47453397454 --repo fufushka/splittrip --log-failed; gh run view 47453397454 --repo fufushka/splittrip --json jobs; gh pr view 5 --repo fufushka/splittrip --json mergeStateStatus; gh run view 47453724006 --repo fufushka/splittrip --json jobs
+# Крит. 23 (spec-fix-01): демо-PR #5 https://github.com/fufushka/splittrip/pull/5, сценарій 1 — зайві пробіли в add (src/modules/money/index.ts) — C1, prettier.
+# Порушення → червоний лише job style, PR BLOCKED → revert → усі сім jobs зелені (deploy на PR пропущено).
+# Коміти зроблено на сервері через gh api (architecture.md лаби 4, розд. 10).
+
+## Порушення · коміт 2ed660feb594c2b2e69588e7cb92bb9758f00901 · run 47453397454
+refactor(money): додати зайві пробіли в add для демо job style
+$ gh run view 47453397454 --json jobs
+  build success
+  commits success
+  deploy skipped
+  image success
+  lint success
+  migrations success
+  style failure
+  test success
+$ gh pr view 5 --json mergeStateStatus
+  BLOCKED
+$ gh run view 47453397454 --log-failed   (вибрані рядки)
+  npm run format:check
+  > splittrip@0.1.0 format:check
+  > prettier --check "**/*.{ts,js,cjs,json}"
+  Checking formatting...
+  [warn] src/modules/money/index.ts
+  [warn] Code style issues found in the above file. Run Prettier with --write to fix.
+
+## Revert · коміт bd2c7c1233e45c448303373875849d2215cf7344 · run 47453724006
+Revert "refactor(money): додати зайві пробіли в add для демо job style"
+$ gh run view 47453724006 --json jobs
+  build success
+  commits success
+  deploy skipped
+  image success
+  lint success
+  migrations success
+  style success
+  test success
+$ gh pr view 5 --json mergeStateStatus
+  CLEAN
