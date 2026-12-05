@@ -1,0 +1,44 @@
+# Відтворити: gh run view 47455089816 --repo fufushka/splittrip --log-failed; gh run view 47455089816 --repo fufushka/splittrip --json jobs; gh pr view 5 --repo fufushka/splittrip --json mergeStateStatus; gh run view 47455277502 --repo fufushka/splittrip --json jobs
+# Крит. 23 (spec-fix-01): демо-PR #5 https://github.com/fufushka/splittrip/pull/5, сценарій 4 — хибне очікуване значення в test/unit/domain.test.ts — C13/C14.
+# Порушення → червоний лише job test, PR BLOCKED → revert → усі сім jobs зелені (deploy на PR пропущено).
+# Коміти зроблено на сервері через gh api (architecture.md лаби 4, розд. 10).
+
+## Порушення · коміт e44cb34f6b8c1b2189afaf9a59633501f7b0fa1c · run 47455089816
+test(money): зіпсувати очікуване значення для демо job test
+$ gh run view 47455089816 --json jobs
+  build success
+  commits success
+  deploy skipped
+  image success
+  lint success
+  migrations success
+  style success
+  test failure
+$ gh pr view 5 --json mergeStateStatus
+  BLOCKED
+$ gh run view 47455089816 --log-failed   (вибрані рядки)
+  > splittrip@0.1.0 coverage
+  ℹ tests 83
+  ℹ pass 82
+  ℹ fail 1
+  ✖ failing tests:
+  test at test/unit/domain.test.ts:35:3
+  ✖ 10000 на 3 → [3334, 3333, 3333] (2.558426ms)
+    AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+    + actual - expected
+      actual: [ 3334, 3333, 3333 ],
+      expected: [ 3333, 3333, 3333 ],
+
+## Revert · коміт 2c8dcbcb8227c86bd701ed79b5db7c98492ac561 · run 47455277502
+Revert "test(money): зіпсувати очікуване значення для демо job test"
+$ gh run view 47455277502 --json jobs
+  build success
+  commits success
+  deploy skipped
+  image success
+  lint success
+  migrations success
+  style success
+  test success
+$ gh pr view 5 --json mergeStateStatus
+  CLEAN
