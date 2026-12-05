@@ -20,3 +20,14 @@ Render: деплой почато, deploy.id = dep-dc9l63avcj2c7388lve0
 {"level":30,"time":1796427497673,"pid":1,"hostname":"srv-dc9ksp7avr4c73d5ee7g-hibernate-676f7c5c8c-h52rl","processId":"01a2436c-4036-729b-9de4-966b9f819b6d","method":"GET","url":"/ready","statusCode":200,"responseTimeMs":147,"msg":"request completed"}
 {"level":30,"time":1796427497822,"pid":1,"hostname":"srv-dc9ksp7avr4c73d5ee7g-hibernate-676f7c5c8c-h52rl","processId":"01a2436c-40cb-7295-a6eb-df29caf1eff2","method":"GET","url":"/ready","statusCode":200,"responseTimeMs":147,"msg":"request completed"}
 ==> Your service is live 🎉
+
+# Лог нового інстансу 11d98c1 на Render (ai/lab4/026). Час pino (мс від epoch) → UTC:
+#   23:56:08 structure · 23:56:09 seed · 23:56:10 listen · 23:56:13–14 GET /ready 200 (health check) → live;
+#   23:56:18 перший GET /version від CI — уже на новому інстансі.
+# Опитування CI о 23:56:12 ще отримало 200 від 87ea426, хоча новий інстанс стартував о 23:56:08: обидві версії
+# працювали одночасно, трафік перемкнувся лише після health check — простою немає.
+{"level":30,"time":1796428568942,"pid":1,"hostname":"srv-dc9ksp7avr4c73d5ee7g-hibernate-77578d8bfc-bkgkd","applied":[],"msg":"structure: none pending"}
+{"level":30,"time":1796428573956,"pid":1,"hostname":"srv-dc9ksp7avr4c73d5ee7g-hibernate-77578d8bfc-bkgkd","processId":"01a2437c-ac72-7790-b6a1-8338431ae5aa","method":"GET","url":"/ready","statusCode":200,"responseTimeMs":146,"msg":"request completed"}
+{"level":30,"time":1796428574104,"pid":1,"hostname":"srv-dc9ksp7avr4c73d5ee7g-hibernate-77578d8bfc-bkgkd","processId":"01a2437c-ad06-71e3-9cb8-54f9b859a9d7","method":"GET","url":"/ready","statusCode":200,"responseTimeMs":145,"msg":"request completed"}
+==> Your service is live 🎉
+{"level":30,"time":1796428578068,"pid":1,"hostname":"srv-dc9ksp7avr4c73d5ee7g-hibernate-77578d8bfc-bkgkd","processId":"01a2437c-bd13-71f8-bcb2-9883dbe0245c","method":"GET","url":"/version","statusCode":200,"responseTimeMs":1,"msg":"request completed"}

@@ -1,6 +1,12 @@
-# Відтворити: Render Dashboard → splittrip-staging → Logs, деплой образу ghcr.io/fufushka/splittrip:87ea426db8f548b8dc2f5c3d340d9039d94700b1
-# Крит. 22: перший старт на стейджі (без SEED_OWNER_ID). Нових міграцій структури немає, кроки даних та індексів порожні,
-# seed пропущено; Render переводить трафік після GET /ready 200 (health check). Лог передав автор (ai/lab4/017).
+# Відтворити: Render Dashboard → splittrip-staging → Logs за час старту кожного деплою (логи передав автор: ai/lab4/017, 026)
+# Крит. 22: міграції на старті контейнера з образу. Обидва старти: structure → seed → listen → background, далі
+# Render викликає GET /ready (Health Check Path) і лише після 200 — «Your service is live».
+#   Старт 1 — ручний деплой 87ea426 з GHCR, без SEED_OWNER_ID: «seed: skipped».
+#   Старт 2 — деплой від CI 11d98c1 (dep-dc9l63avcj2c7388lve0, звіт 11), SEED_OWNER_ID задано: «seed: applied».
+# Нових файлів у db/migrations, db/data, db/indexes немає (0001–0003 застосовано раніше), тож structure — none pending,
+# background — 0, 0. Механізм із реальними кроками доводять тести на фікстурах (ADR-0028, test/api/startup-migrations.test.ts).
+
+## Старт 1 · 87ea426 · ai/lab4/017
 ==> Starting service...
 ==> Setting WEB_CONCURRENCY=1 by default, based on available CPUs in the instance
 {"level":30,"time":1796427493570,"pid":1,"hostname":"srv-dc9ksp7avr4c73d5ee7g-hibernate-676f7c5c8c-h52rl","applied":[],"msg":"structure: none pending"}
@@ -12,5 +18,16 @@
 {"level":30,"time":1796427497673,"pid":1,"hostname":"srv-dc9ksp7avr4c73d5ee7g-hibernate-676f7c5c8c-h52rl","processId":"01a2436c-4036-729b-9de4-966b9f819b6d","method":"GET","url":"/ready","statusCode":200,"responseTimeMs":147,"msg":"request completed"}
 {"level":30,"time":1796427497822,"pid":1,"hostname":"srv-dc9ksp7avr4c73d5ee7g-hibernate-676f7c5c8c-h52rl","processId":"01a2436c-40cb-7295-a6eb-df29caf1eff2","method":"GET","url":"/ready","statusCode":200,"responseTimeMs":147,"msg":"request completed"}
 ==> Your service is live 🎉
-{"level":30,"time":1796427498797,"pid":1,"hostname":"srv-dc9ksp7avr4c73d5ee7g-hibernate-676f7c5c8c-h52rl","processId":"01a2436c-452c-74f9-bdb8-b6001b3e5a40","method":"GET","url":"/","statusCode":404,"responseTimeMs":0,"msg":"request completed"}
-==> 
+
+## Старт 2 · 11d98c1 · ai/lab4/026
+==> Starting service...
+==> Setting WEB_CONCURRENCY=1 by default, based on available CPUs in the instance
+{"level":30,"time":1796428568942,"pid":1,"hostname":"srv-dc9ksp7avr4c73d5ee7g-hibernate-77578d8bfc-bkgkd","applied":[],"msg":"structure: none pending"}
+{"level":30,"time":1796428569664,"pid":1,"hostname":"srv-dc9ksp7avr4c73d5ee7g-hibernate-77578d8bfc-bkgkd","files":["0001-demo-trip.sql"],"msg":"seed: applied"}
+{"level":30,"time":1796428570454,"pid":1,"hostname":"srv-dc9ksp7avr4c73d5ee7g-hibernate-77578d8bfc-bkgkd","msg":"Server listening at http://127.0.0.1:10000"}
+{"level":30,"time":1796428570454,"pid":1,"hostname":"srv-dc9ksp7avr4c73d5ee7g-hibernate-77578d8bfc-bkgkd","msg":"Server listening at http://10.29.91.245:10000"}
+{"level":30,"time":1796428570455,"pid":1,"hostname":"srv-dc9ksp7avr4c73d5ee7g-hibernate-77578d8bfc-bkgkd","data":0,"indexes":0,"msg":"background: data 0, indexes 0"}
+{"level":30,"time":1796428570765,"pid":1,"hostname":"srv-dc9ksp7avr4c73d5ee7g-hibernate-77578d8bfc-bkgkd","processId":"01a2437c-a07b-77f3-b0a9-e59ae7db26af","method":"HEAD","url":"/","statusCode":404,"responseTimeMs":17,"msg":"request completed"}
+{"level":30,"time":1796428573956,"pid":1,"hostname":"srv-dc9ksp7avr4c73d5ee7g-hibernate-77578d8bfc-bkgkd","processId":"01a2437c-ac72-7790-b6a1-8338431ae5aa","method":"GET","url":"/ready","statusCode":200,"responseTimeMs":146,"msg":"request completed"}
+{"level":30,"time":1796428574104,"pid":1,"hostname":"srv-dc9ksp7avr4c73d5ee7g-hibernate-77578d8bfc-bkgkd","processId":"01a2437c-ad06-71e3-9cb8-54f9b859a9d7","method":"GET","url":"/ready","statusCode":200,"responseTimeMs":145,"msg":"request completed"}
+==> Your service is live 🎉
