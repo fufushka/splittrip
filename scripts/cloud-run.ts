@@ -3,6 +3,9 @@
  *   node --env-file=<шлях до .env> scripts/cloud-run.ts
  * Складає той самий застосунок, що й `main.ts`, проходить «Функціонал продукту» через API
  * і пише звіт у reports/. Токени й паролі у звіт не потрапляють; поїздку наприкінці видаляє.
+ * З лаби 4 складання застосунку ще й накочує міграції: якщо `DATABASE_URL` у .env — transaction
+ * pooler (:6543), потрібен `MIGRATION_DATABASE_URL` на session pooler (architecture.md лаби 4,
+ * розд. 14, п. 5).
  */
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';

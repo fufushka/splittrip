@@ -1,0 +1,8 @@
+24. Fallback + ConfigError на :6543 (Recommended)
+25. docker run + /health і /version (Recommended)
+26. Повтор кожні 30 с (Recommended)
+27. На кожному старті (Recommended)
+28. Ruleset JSON у репо, Render вручну (Recommended)
+29. demo/lab4-ci-audit (Recommended)
+30. Так, обидва (Recommended)
+31. Стиснути до ~350 (Recommended)

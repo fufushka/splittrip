@@ -1,0 +1,13 @@
+# Відтворити: curl -s -w '\n%{http_code}\n' https://splittrip-staging.onrender.com/version  (так само /ready, /health)
+# Крит. 12: стейдж доступний з інтернету й віддає SHA образу, задеплоєного вручну з GHCR
+# (ghcr.io/fufushka/splittrip:87ea426db8f548b8dc2f5c3d340d9039d94700b1, перший деплой сервісу Render).
+# Знято: 2026-12-04T23:40:39Z
+$ curl -s -w '\n%{http_code}\n' https://splittrip-staging.onrender.com/version
+{"version":"87ea426db8f548b8dc2f5c3d340d9039d94700b1"}
+200
+$ curl -s -w '\n%{http_code}\n' https://splittrip-staging.onrender.com/ready
+{"status":"ready"}
+200
+$ curl -s -w '\n%{http_code}\n' https://splittrip-staging.onrender.com/health
+{"status":"ok"}
+200
