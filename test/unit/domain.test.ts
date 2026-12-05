@@ -33,7 +33,7 @@ describe('ids: UUIDv7', () => {
 
 describe('money: allocateEqually (ADR-0010)', () => {
   it('10000 на 3 → [3334, 3333, 3333]', () => {
-    assert.deepEqual(allocateEqually(money(10000), 3), m([3333, 3333, 3333]));
+    assert.deepEqual(allocateEqually(money(10000), 3), m([3334, 3333, 3333]));
   });
 
   it('Σ часток = сума для різних входів (I1)', () => {
