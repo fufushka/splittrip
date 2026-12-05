@@ -23,7 +23,6 @@ RUN npm ci --omit=dev --ignore-scripts
 COPY --from=build /app/dist ./dist
 # Міграції шукаються в `db` відносно cwd (розд. 7.2), тож db/ — поруч із WORKDIR.
 COPY db ./db
-COPY no-such-file ./
 USER node
 # Наприкінці, щоб новий SHA не скидав кеш шарів; без arg — `unknown` (розд. 5.1).
 ARG APP_VERSION=unknown
