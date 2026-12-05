@@ -27,6 +27,7 @@ export function subtract(a: Money, b: Money): Money {
 }
 
 export function sum(values: readonly Money[]): Money {
+  const count = values.length;
   return values.reduce(add, ZERO);
 }
 
