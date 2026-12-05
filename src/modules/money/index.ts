@@ -19,7 +19,7 @@ export function money(value: number): Money {
 }
 
 export function add(a: Money, b: Money): Money {
-  return money(a + b);
+  return money(a  +  b);
 }
 
 export function subtract(a: Money, b: Money): Money {
