@@ -1,0 +1,36 @@
+# Відтворити: gh run view 47455508095 --repo fufushka/splittrip --log-failed; gh run view 47455508095 --repo fufushka/splittrip --json jobs; gh pr view 5 --repo fufushka/splittrip --json mergeStateStatus; gh run view 47455764946 --repo fufushka/splittrip --json jobs
+# Крит. 23 (spec-fix-01): демо-PR #5 https://github.com/fufushka/splittrip/pull/5, сценарій 5 — COPY no-such-file ./ у Dockerfile — C16.
+# Порушення → червоний лише job image, PR BLOCKED → revert → усі сім jobs зелені (deploy на PR пропущено).
+# Коміти зроблено на сервері через gh api (architecture.md лаби 4, розд. 10).
+
+## Порушення · коміт 6fbd85d16ae92fa36c11fa8eeebf6539b4f406d3 · run 47455508095
+build(docker): копіювати неіснуючий файл для демо job image
+$ gh run view 47455508095 --json jobs
+  build success
+  commits success
+  deploy skipped
+  image failure
+  lint success
+  migrations success
+  style success
+  test success
+$ gh pr view 5 --json mergeStateStatus
+  BLOCKED
+$ gh run view 47455508095 --log-failed   (вибрані рядки)
+  docker build --platform linux/amd64 --build-arg APP_VERSION="$GITHUB_SHA" -t "splittrip:$GITHUB_SHA" .
+  #15 [stage-1 7/7] COPY no-such-file ./
+  #15 ERROR: failed to calculate checksum of ref 84697b20-fa95-4f5f-ac5e-8256fac49dc2::qyn74jtu5nublgrr5k2noi6h8: "/no-such-file": not found
+
+## Revert · коміт 681c1dca66dd95322d122c113920fb6a70acb4fa · run 47455764946
+Revert "build(docker): копіювати неіснуючий файл для демо job image"
+$ gh run view 47455764946 --json jobs
+  build success
+  commits success
+  deploy skipped
+  image success
+  lint success
+  migrations success
+  style success
+  test success
+$ gh pr view 5 --json mergeStateStatus
+  CLEAN

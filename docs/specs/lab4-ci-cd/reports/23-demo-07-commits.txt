@@ -1,0 +1,29 @@
+# Відтворити: gh run view 47456521144 --repo fufushka/splittrip --log-failed; gh run view 47456521144 --repo fufushka/splittrip --json jobs; gh pr view 5 --repo fufushka/splittrip --json mergeStateStatus
+# Крит. 23 (spec-fix-01): демо-PR #5 https://github.com/fufushka/splittrip/pull/5, сценарій 7 — README змінено комітом «update readme» — C4.
+# Останній сценарій, без revert: червоний лише job commits, PR BLOCKED і лишається відкритим (spec-fix-01, п. 1).
+# Коміти зроблено на сервері через gh api (architecture.md лаби 4, розд. 10).
+
+## Порушення · коміт 3f156a6cd670b4f184ddffc8e9d4703d147f2c26 · run 47456521144
+update readme
+$ gh run view 47456521144 --json jobs
+  build success
+  commits failure
+  deploy skipped
+  image success
+  lint success
+  migrations success
+  style success
+  test success
+$ gh pr view 5 --json mergeStateStatus
+  BLOCKED
+$ gh run view 47456521144 --log-failed   (вибрані рядки)
+  C4: діапазон origin/main..3f156a6cd670b4f184ddffc8e9d4703d147f2c26, комітів: 42
+  == 3f156a6cd670b4f184ddffc8e9d4703d147f2c26
+  > splittrip@0.1.0 commit-msg
+  > node scripts/check-commit-msg.ts /home/runner/work/_temp/msg
+  C4 commit-msg: "update readme"
+    ✘ заголовок не у форматі "<тип>(<scope>): <опис>", типи: feat, fix, docs, test, refactor, build, chore, ci
+    ✘ опис має бути українською
+
+$ gh pr view 5 --json state,mergedAt,mergeStateStatus,labels,title
+{"labels":["demo"],"mergeStateStatus":"BLOCKED","mergedAt":null,"state":"OPEN","title":"[DEMO] Аудит CI лаби 4 — не мерджити"}

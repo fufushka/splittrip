@@ -1,0 +1,8 @@
+9. У фоні після /ready (Recommended)
+10. Демо-дані стейджу за прапорцем (Recommended)
+11. Правило + squawk у CI (Recommended)
+12. Механізм + тести на фікстурах (Recommended)
+13. Один workflow, deploy після CI на main (Recommended)
+14. Так, job image на PR (Recommended)
+15. /ready (Recommended)
+16. Публічний пакет (Recommended)

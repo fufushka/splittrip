@@ -1,0 +1,8 @@
+# Білий список контексту збірки (architecture.md лаби 4, розд. 5.1): .env, ключі й .git
+# в образ не потрапляють (spec лаби 4, крит. 14).
+*
+!package.json
+!package-lock.json
+!tsconfig*.json
+!src/
+!db/

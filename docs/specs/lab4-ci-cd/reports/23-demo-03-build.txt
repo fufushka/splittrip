@@ -1,0 +1,38 @@
+# Відтворити: gh run view 47454536065 --repo fufushka/splittrip --log-failed; gh run view 47454536065 --repo fufushka/splittrip --json jobs; gh pr view 5 --repo fufushka/splittrip --json mergeStateStatus; gh run view 47454803657 --repo fufushka/splittrip --json jobs
+# Крит. 23 (spec-fix-01): демо-PR #5 https://github.com/fufushka/splittrip/pull/5, сценарій 3 — імпорт system у money (src/modules/money/index.ts) — C6, dependency-cruiser.
+# Порушення → червоний лише job build, PR BLOCKED → revert → усі сім jobs зелені (deploy на PR пропущено).
+# Коміти зроблено на сервері через gh api (architecture.md лаби 4, розд. 10).
+
+## Порушення · коміт d69f6777d14df77e7271a0f4857ebe07048dac74 · run 47454536065
+refactor(money): імпортувати system у money для демо job build
+$ gh run view 47454536065 --json jobs
+  build failure
+  commits success
+  deploy skipped
+  image success
+  lint success
+  migrations success
+  style success
+  test success
+$ gh pr view 5 --json mergeStateStatus
+  BLOCKED
+$ gh run view 47454536065 --log-failed   (вибрані рядки)
+  npm run boundaries
+  > splittrip@0.1.0 boundaries
+  > depcruise src --config .dependency-cruiser.cjs
+    error direction-money: src/modules/money/index.ts → src/modules/system/index.ts
+  x 1 dependency violations (1 errors, 0 warnings). 41 modules, 106 dependencies cruised.
+
+## Revert · коміт 547d54700e387959fd505040363272604432be58 · run 47454803657
+Revert "refactor(money): імпортувати system у money для демо job build"
+$ gh run view 47454803657 --json jobs
+  build success
+  commits success
+  deploy skipped
+  image success
+  lint success
+  migrations success
+  style success
+  test success
+$ gh pr view 5 --json mergeStateStatus
+  CLEAN

@@ -28,13 +28,14 @@
     "test:cov": "node -e \"require('node:fs').mkdirSync('coverage',{recursive:true})\" && node --test --test-timeout=120000 --experimental-test-coverage --test-coverage-include=src/**/*.ts --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./scripts/level-summary.ts --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info test/unit/*.test.ts test/api/*.test.ts",
     "coverage": "npm run test:cov && node scripts/check-coverage.ts coverage/lcov.info",
     "hygiene": "node scripts/check-hygiene.ts",
+    "lint:migrations": "node scripts/lint-migrations.ts",
     "commit-msg": "node scripts/check-commit-msg.ts",
     "ai-trace": "node scripts/ai-trace.ts",
     "prepare": "husky",
-    "pre-commit": "lint-staged && npm run hygiene",
+    "pre-commit": "lint-staged && npm run hygiene && npm run lint:migrations",
     "demo": "node scripts/demo-guards.ts",
     "mutation": "node scripts/mutation.ts",
-    "check": "npm run format:check && npm run lint && npm run hygiene && npm run typecheck && npm run boundaries && npm run smoke && npm run test:unit && npm run test:api && npm run coverage",
+    "check": "npm run format:check && npm run lint && npm run lint:migrations && npm run hygiene && npm run typecheck && npm run boundaries && npm run smoke && npm run test:unit && npm run test:api && npm run coverage",
     "pre-push": "npm run typecheck && npm run boundaries && npm run smoke && npm run test:unit && npm run test:api && npm run coverage"
   },
   "devDependencies": {
@@ -48,6 +49,7 @@
     "husky": "^9.1.7",
     "lint-staged": "^17.6.0",
     "prettier": "^3.9.9",
+    "squawk-cli": "2.74.0",
     "supabase": "2.120.0",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.71.0"

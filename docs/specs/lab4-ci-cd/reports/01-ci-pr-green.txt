@@ -1,0 +1,16 @@
+# Відтворити: gh run view 47446360356 --json headSha,event,status,conclusion,url,jobs --jq '{url,event,headSha,conclusion,jobs:[.jobs[]|{name,conclusion}]}'
+# PR #4 (draft), перший прогін CI на HEAD гілки; крит. 1–3, DoD 0.4
+{"conclusion":"success","event":"pull_request","headSha":"87ea426db8f548b8dc2f5c3d340d9039d94700b1","jobs":[{"conclusion":"success","name":"style"},{"conclusion":"success","name":"test"},{"conclusion":"success","name":"migrations"},{"conclusion":"success","name":"commits"},{"conclusion":"success","name":"lint"},{"conclusion":"success","name":"build"},{"conclusion":"success","name":"image"},{"conclusion":"skipped","name":"deploy"}],"url":"https://github.com/fufushka/splittrip/actions/runs/47446360356"}
+
+# npm test (C14) у job test — підсумок етапів:
+== підсумок ==
+етап             результат  тривалість
+1. Docker        OK         2,3 с
+2. Supabase      OK         47,3 с
+3. база          OK         1,1 с
+4. unit          OK         0,7 с
+5. інтеграційні  OK         10,6 с
+6. застосунок    OK         1,9 с
+7. E2E           OK         0,8 с
+8. пороги        OK         0,1 с
+прибирання       OK         0,0 с

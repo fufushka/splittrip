@@ -1,0 +1,6 @@
+18. Так, обидва (Recommended)
+19. SEED_OWNER_ID = прапорець, до HTTP (Recommended)
+20. npm run … у check + CI (Recommended)
+21. Сценарій на кожен job, C4 останнім (Recommended)
+22. Лише PR, main і dispatch (Recommended)
+23. Прогон CI замість локальних звітів (Recommended)

@@ -1,0 +1,9 @@
+# Відтворити: git grep -nIiE "ssh|supabase\.co|pooler\.supabase|postgres(ql)?://" -- .github/; echo "exit $?"
+# Крит. 15: у .github/ немає ssh і адрес БД стейджу. git grep без збігів → exit 1.
+# CI знає про стейдж лише публічний STAGING_URL (опитування /version, /ready) і секрет deploy hook.
+
+$ git grep -nIiE "ssh|supabase\.co|pooler\.supabase|postgres(ql)?://" -- .github/
+exit 1
+$ git ls-files .github/
+.github/rulesets/main.json
+.github/workflows/ci.yml

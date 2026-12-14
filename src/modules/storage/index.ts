@@ -1,6 +1,7 @@
 /**
  * Публічна точка входу модуля `storage` — реалізації портів `TripRepository` і
- * `IdempotencyStore` (architecture.md лаби 2, розд. 1). SQL і транзакції — лише тут.
+ * `IdempotencyStore` (architecture.md лаби 2, розд. 1). SQL і транзакції — лише тут, зокрема
+ * міграції на старті, seed і фонові кроки (architecture.md лаби 4, розд. 7.6).
  */
 import type { IdempotencyStore } from '../idempotency/index.ts';
 import { SourceUnavailableError, type TripRepository } from '../trips/index.ts';
@@ -10,7 +11,8 @@ import { type PostgresConfig, connect } from './postgres/client.ts';
 import { createPostgresIdempotencyStore } from './postgres/idempotency.ts';
 import { createPostgresTripRepository } from './postgres/trips.ts';
 
-export { MigrationError, migrate } from './migrate.ts';
+export { startBackground } from './background.ts';
+export { type BackgroundPlan, MigrationError, migrate, prepareDatabase } from './migrate.ts';
 export type { PostgresConfig } from './postgres/client.ts';
 export { connect } from './postgres/client.ts';
 

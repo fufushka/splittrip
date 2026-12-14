@@ -14,6 +14,9 @@ const ALLOWED_EXTENSIONLESS = new Set([
   '.husky/pre-commit',
   '.husky/commit-msg',
   '.husky/pre-push',
+  // Лише в корені (repository.md 0.3): шлях порівнюється повністю.
+  'Dockerfile',
+  '.dockerignore',
 ]);
 
 const FORBIDDEN_PATHS: readonly [RegExp, string][] = [

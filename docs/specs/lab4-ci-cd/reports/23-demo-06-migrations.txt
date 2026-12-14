@@ -1,0 +1,54 @@
+# Відтворити: gh run view 47455983575 --repo fufushka/splittrip --log-failed; gh run view 47455983575 --repo fufushka/splittrip --json jobs; gh pr view 5 --repo fufushka/splittrip --json mergeStateStatus; gh run view 47456264846 --repo fufushka/splittrip --json jobs
+# Крит. 23 (spec-fix-01): демо-PR #5 https://github.com/fufushka/splittrip/pull/5, сценарій 6 — db/migrations/0004-demo-index.sql: create index без concurrently — C17, squawk.
+# Порушення → червоний лише job migrations, PR BLOCKED → revert → усі сім jobs зелені (deploy на PR пропущено).
+# Коміти зроблено на сервері через gh api (architecture.md лаби 4, розд. 10).
+# Job test зелений і з 0004 у db/migrations: тест крит. 22 рахує файли каталогу, а не «applied 3» (87ea426).
+
+## Порушення · коміт 44553ad31f130f89025e4c594b8b2778c3484bd4 · run 47455983575
+feat(db): додати індекс trips.created_at для демо job migrations
+$ gh run view 47455983575 --json jobs
+  build success
+  commits success
+  deploy skipped
+  image success
+  lint success
+  migrations failure
+  style success
+  test success
+$ gh pr view 5 --json mergeStateStatus
+  BLOCKED
+$ gh run view 47455983575 --log-failed   (вибрані рядки)
+  npm run lint:migrations
+  > splittrip@0.1.0 lint:migrations
+  > node scripts/lint-migrations.ts
+  C17 lint:migrations: squawk 2.74.0
+  C17 lint:migrations: структура (db/migrations з 0004) — db/migrations/0004-demo-index.sql
+  ##[warning]during normal index creation, table updates are blocked, but reads are still allowed
+  warning[require-concurrent-index-creation]: during normal index creation, table updates are blocked, but reads are still allowed
+    ╭▸ db/migrations/0004-demo-index.sql:4:1
+    │
+  4 │ create index trips_created_at_idx on trips (created_at);
+    │ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    │
+    ├ help: use `concurrently` to avoid blocking writes
+    ╭╴
+  4 │ create index concurrently trips_created_at_idx on trips (created_at);
+    ╰╴             ++++++++++++
+  Find detailed examples and solutions for each rule at https://squawkhq.com/docs/rules
+  Found 1 issue in 1 file (checked 1 source file)
+  C17 lint:migrations: дані й індекси (db/data, db/indexes) — немає файлів
+  C17 lint:migrations: squawk знайшов порушення (standarts/migrations.md)
+
+## Revert · коміт 7dc302e2632938495247b52e3fcc358a52bad7d6 · run 47456264846
+Revert "feat(db): додати індекс trips.created_at для демо job migrations"
+$ gh run view 47456264846 --json jobs
+  build success
+  commits success
+  deploy skipped
+  image success
+  lint success
+  migrations success
+  style success
+  test success
+$ gh pr view 5 --json mergeStateStatus
+  CLEAN
