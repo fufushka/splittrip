@@ -1,0 +1,8 @@
+28. Приймаю як є (Recommended)
+29. onQuery(query, parameters) до серії «до» (Recommended)
+30. storage, з розбивкою за портами (Recommended)
+31. ≥ 2×, нічия — в межах 10% (Recommended)
+32. Один на все вікно (Recommended)
+33. 0.7 зараз (Recommended)
+34. Зупинитися й вирішити в spec-fix-01 (Recommended)
+35. src за замовчуванням, dist — за умовою (Recommended)
