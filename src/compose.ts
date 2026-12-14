@@ -24,8 +24,11 @@ export interface ComposeOptions {
   readonly logStream?: { write(line: string): void };
   /** Лише для фейкового Auth: час життя access-токена (тест прострочення). */
   readonly accessTokenTtlSeconds?: number;
-  /** Кожен SQL-запит — для лічильника N+1 (spec, крит. 10). */
-  readonly onQuery?: (query: string) => void;
+  /**
+   * Кожен SQL-запит — для лічильника N+1 (spec лаби 2, крит. 10); з параметрами — для EXPLAIN у
+   * `npm run perf:db` (spec лаби 5, крит. 5).
+   */
+  readonly onQuery?: (query: string, parameters: readonly unknown[]) => void;
   /**
    * Каталог міграцій (`migrations/`, `data/`, `indexes/`, `seed/`) відносно cwd; типово `db`.
    * Тести дають фікстури `test/fixtures/db/<сценарій>` (architecture.md лаби 4, розд. 7.2).

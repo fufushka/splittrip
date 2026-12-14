@@ -23,8 +23,11 @@ export interface PostgresConfig {
    * інакше разом із сесією зник би advisory lock (architecture.md лаби 4, розд. 7.4, п. 2).
    */
   readonly idleTimeout?: number;
-  /** Кожен запит до БД — для лічильника N+1 у тестах (spec, крит. 10). */
-  readonly onQuery?: (query: string) => void;
+  /**
+   * Кожен запит до БД — для лічильника N+1 у тестах (spec лаби 2, крит. 10); з параметрами, як їх
+   * дає debug-хук postgres.js, — для EXPLAIN у `npm run perf:db` (spec лаби 5, крит. 5).
+   */
+  readonly onQuery?: (query: string, parameters: readonly unknown[]) => void;
 }
 
 const STATEMENT_TIMEOUT_MS = 5000;
@@ -102,8 +105,8 @@ export function connect(config: PostgresConfig): Sql {
     ...(onQuery === undefined
       ? {}
       : {
-          debug: (_connection: number, query: string) => {
-            onQuery(query);
+          debug: (_connection: number, query: string, parameters: unknown[]) => {
+            onQuery(query, parameters);
           },
         }),
   });
