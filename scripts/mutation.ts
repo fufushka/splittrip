@@ -3,13 +3,15 @@
  * C15; ADR-0022; architecture.md лаби 3, розд. 5): два запуски Stryker послідовно — `balances`
  * з `break: 100`, потім `money`, `trips/domain`, `trips/service`; другий — навіть якщо перший
  * упав. Вивід іде в консоль наживо; з аргументом `before` / `after` ще й пишеться у
- * docs/specs/lab3-testing/reports/mutation-<arg>.txt. Код виходу ≠ 0, якщо ≠ 0 хоч один запуск.
+ * docs/specs/lab5-perf-audit/reports/mutation-<arg>.txt (spec лаби 5, крит. 17; architecture.md
+ * лаби 5, розд. 15, розбіжність 7; звіти лаби 3 лишаються в її теці). Код виходу ≠ 0, якщо ≠ 0
+ * хоч один запуск.
  */
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const REPORTS = join(process.cwd(), 'docs/specs/lab3-testing/reports');
+const REPORTS = join(process.cwd(), 'docs/specs/lab5-perf-audit/reports');
 const CONFIGS = ['stryker.balances.config.js', 'stryker.config.js'] as const;
 const ENV = { ...process.env, STORAGE: 'memory', NO_COLOR: '1' };
 
