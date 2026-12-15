@@ -1,0 +1,20 @@
+# Відтворити: npm run perf:guard -- b66f9007d54733568dd0b9db95f5009a737a537b
+# «До» (коміт перед усуненням): b66f9007d54733568dd0b9db95f5009a737a537b — refactor(storage): винести репозиторій поїздок у пакет trip-store
+# HEAD: 429b23b07d3d2f2c971698dc50e0639ef725a322 — docs(ai): зберегти дозвіл на push і dispatch CI (024a, 025, 026)
+# Тест: test/api/perf-guard.test.ts з HEAD; у worktree «до» — його копія (git show HEAD:test/api/perf-guard.test.ts)
+# Прогін: node --test --test-reporter=tap --test-timeout=120000 test/api/perf-guard.test.ts — STORAGE=postgres, власна база run_<id> локального Supabase (scripts/run-db.ts), структура — з db/migrations того самого коміту
+# Код виходу: 0
+
+«до» b66f900: червоний на assert — node --test: код 1; тестів 4: pass 0, fail 4, cancelled 0, skipped 0
+  not ok — post_expense: рядків для 500 витрат стільки ж, як для 5 [test/api/perf-guard.test.ts:134:7]
+    AssertionError (strictEqual): фактичне 1506, очікуване 21 — «post_expense: рядків db за запит — S (5 витрат) 21, L (500 витрат) 1506»
+  not ok — post_transfer: рядків для 500 витрат стільки ж, як для 5 [test/api/perf-guard.test.ts:134:7]
+    AssertionError (strictEqual): фактичне 1508, очікуване 23 — «post_transfer: рядків db за запит — S (5 витрат) 23, L (500 витрат) 1508»
+  not ok — get_balances: рядків для 500 витрат стільки ж, як для 5 [test/api/perf-guard.test.ts:134:7]
+    AssertionError (strictEqual): фактичне 1509, очікуване 24 — «get_balances: рядків db за запит — S (5 витрат) 24, L (500 витрат) 1509»
+  not ok — get_settlements: рядків для 500 витрат стільки ж, як для 5 [test/api/perf-guard.test.ts:134:7]
+    AssertionError (strictEqual): фактичне 1509, очікуване 24 — «get_settlements: рядків db за запит — S (5 витрат) 24, L (500 витрат) 1509»
+HEAD 429b23b: зелений — node --test: код 0; тестів 4: pass 4, fail 0, cancelled 0, skipped 0
+
+Вердикт крит. 11: «до» червоний на assert, HEAD зелений — виконано
+Прибирання: worktree, тимчасову теку й бази run_<id> видалено
