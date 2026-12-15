@@ -1,0 +1,14 @@
+# Відтворити: npm run perf:guard -- 693e3bc2860effaf5f4651d4f0be92b45d9d7b1e 2
+# «До» (коміт перед усуненням): 693e3bc2860effaf5f4651d4f0be92b45d9d7b1e — feat(perf): додати серії before2/after2 і звіти кроку get_trip
+# HEAD: 7ac0a358c97874ee6a41712120578a1323e505a2 — feat(trips): віддавати витрати в GET /trips/:id сторінками
+# Тест: test/api/perf-guard.test.ts з HEAD; у worktree «до» — його копія (git show HEAD:test/api/perf-guard.test.ts)
+# Прогін: node --test --test-reporter=tap --test-timeout=120000 test/api/perf-guard.test.ts — STORAGE=postgres, власна база run_<id> локального Supabase (scripts/run-db.ts), структура — з db/migrations того самого коміту
+# Код виходу: 0
+
+«до» 693e3bc: червоний на assert — node --test: код 1; тестів 5: pass 4, fail 1, cancelled 0, skipped 0
+  not ok — get_trip: рядків для 500 витрат стільки ж, як для 5 [test/api/perf-guard.test.ts:145:7]
+    AssertionError (strictEqual): фактичне 1506, очікуване 21 — «get_trip: рядків db за запит — S (5 витрат) 21, L (500 витрат) 1506»
+HEAD 7ac0a35: зелений — node --test: код 0; тестів 5: pass 5, fail 0, cancelled 0, skipped 0
+
+Вердикт крит. 11: «до» червоний на assert, HEAD зелений — виконано
+Прибирання: worktree, тимчасову теку й бази run_<id> видалено
