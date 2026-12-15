@@ -1,0 +1,54 @@
+# Відтворити: npm run profile -- before stress
+# /version: 16537a419d5c11ce3b9ab569a472fac53194d409
+# Вікно: 2026-12-15T00:59:20.344Z – 2026-12-15T01:00:14.865Z (60.0 с); запитів k6: 682 (11.4/с); латентність k6: середня 523.540 мс
+
+Топ-15 функцій за self-часом (.cpuprofile у вікні: CPU 55971.0 мс, (idle) 4061.1 мс; % — від CPU)
+ #  функція              файл:рядок                                   модуль                мс           %
+ 1  (garbage collector)  —                                            GC                    14563.2  26.0%
+ 2  utf8Slice            —                                            storage               9370.5   16.7%
+ 3  DataRow              node_modules/postgres/src/connection.js:492  storage               7968.3   14.2%
+ 4  toString             node:buffer:921                              storage               7448.8   13.3%
+ 5  groupExpenses        dist/modules/storage/postgres/trips.js:21    storage               2306.5    4.1%
+ 6  sameExpense          dist/modules/storage/postgres/trips.js:78    storage               2005.9    3.6%
+ 7  serialize            node_modules/fastify/lib/reply.js:1085       http                  1450.2    2.6%
+ 8  shift                dist/modules/balances/index.js:12            balances              1307.3    2.3%
+ 9  data                 node_modules/postgres/src/connection.js:301  storage               1137.6    2.0%
+10  FastBuffer           node:internal/buffer:960                     storage/без власника  663.2     1.2%
+11  emit                 node:events:489                              без власника          626.7     1.1%
+12  (program)            —                                            program               519.2     0.9%
+13  writeUtf8String      —                                            http                  483.9     0.9%
+14  load                 dist/modules/storage/postgres/trips.js:43    storage               474.4     0.8%
+15  subarray             node:buffer:1286                             storage               465.2     0.8%
+
+Модулі, мс на запит (CPU — .cpuprofile, SQL — pg_stat_statements; частка — від середньої латентності k6 523.540 мс)
+модуль                          CPU     SQL    разом  частка
+storage                      50.423  80.217  130.640   25.0%
+http                          4.431       —    4.431    0.8%
+balances                      2.153       —    2.153    0.4%
+auth                          0.363       —    0.363    0.1%
+context                       0.337       —    0.337    0.1%
+trips                         0.150       —    0.150    0.0%
+ids                           0.053       —    0.053    0.0%
+idempotency                   0.016       —    0.016    0.0%
+GC                           21.354       —   21.354    4.1%
+program                       0.761       —    0.761    0.1%
+без власника                  2.028       —    2.028    0.4%
+очікування (залишок)                         361.254   69.0%
+разом = середня латентність                  523.540  100.0%
+
+SQL storage за портами (база perf: різниця знімків pg_stat_statements на межах вікна)
+порт                   викликів  на запит    рядків  на запит       мс  мс/запит
+репозиторій поїздок        3955      5.80  11461640   16805.9  54671.5    80.163
+ключі ідемпотентності       428      0.63       286       0.4     22.3     0.033
+транзакція                 1938      2.84       968       1.4     13.9     0.020
+інше                          0      0.00         0       0.0      0.0     0.000
+разом                      6321      9.27  11462894   16807.8  54707.7    80.217
+Примітка: COMMIT майже не потрапляє в pg_stat_statements — postgres.js шле його як іменований prepared statement без queryId, тож час COMMIT (скидання WAL) лишається в «очікуванні (залишок)», а не в порту «транзакція».
+
+CPU проти очікування
+CPU процесу (cpuUsage, user + system): 59006.0 мс за вікно = 86.519 мс/запит — 16.5% середньої латентності; решта 437.021 мс — очікування
+ELU: середнє 0.971, p95 секунд 0.986 (секунд у вікні: 56)
+Затримка event loop, мс (значення гістограми − роздільність 10 мс): p50 17.18, p99 194.87 — медіани посекундних; max 380.33
+Пік пам'яті у вікні: rss 198.9 МіБ, heapUsed 67.7 МіБ
+
+p95 цього прогону: 832.7 мс — з --cpu-prof і probe.ts, тож з накладними витратами профайлера; p95 для SLO й порівнянь — reports/load-before-stress.txt (npm run load).
