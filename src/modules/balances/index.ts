@@ -75,7 +75,11 @@ export function computeBalances(
   );
   const credit = (id: string, sum: Sum, amount: Money): void => {
     const entry = totals.get(id);
-    if (entry !== undefined) entry[sum] = add(entry[sum], amount);
+    // Учасник поза `participantIds`: досяжно лише з unit-тесту «платник поза списком учасників»
+    // (через API — 422). Окремий блок `return`, щоб C13 бачив цю гілку (лаба 3, architecture.md:
+    // крит. 2 і 5 — на ній тримається сценарій demo 09).
+    if (entry === undefined) return;
+    entry[sum] = add(entry[sum], amount);
   };
   for (const expense of expenses) {
     credit(expense.payerId, 'paid', expense.amount);
