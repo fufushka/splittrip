@@ -1,0 +1,81 @@
+# Відтворити: скрипт наприкінці цього файлу (bash, з кореня репо; суть: для кожного SHA — git worktree add --detach <tmp> <sha>; npm ci; npm run load -- <серія> stress; між прогонами — замір годинника VM)
+# Навіщо: рішення автора 027 (п. 57) — контрольний прогін stress «до» і «після» підряд на одному годиннику VM, бо між офіційними серіями Docker перезапустився (зсув +9,7% → +2,5–3,9%, clock-drift-*.txt). Офіційні серії не змінено.
+# «До»: образ 16537a4 (той самий, що в load-before-stress.txt); «після»: образ ff7d90a (код = 115c6b4 + лише документи).
+
+clock 1: uptime VM 1543 s; host 34.965 s, VM 36.17 s, drift +3.4%
+exit=0 (before 16537a419d5c11ce3b9ab569a472fac53194d409)
+clock 2: uptime VM 1951 s; host 35.186 s, VM 36.38 s, drift +3.4%
+exit=0 (after ff7d90a07ba087993f937006447b69d4ea15b8ff)
+clock 3: uptime VM 2376 s; host 35.063 s, VM 36.37 s, drift +3.7%
+node_modules: 256
+
+Сирі заміри годинника (epoch хоста, uptime VM, epoch VM):
+замір 1:
+1797321590.629027800 1506.65 1797321590
+1797321596.360662000 1512.62 1797321596
+1797321602.306873800 1518.68 1797321602
+1797321608.006535400 1524.70 1797321608
+1797321613.927100800 1530.81 1797321614
+1797321619.772052200 1536.83 1797321619
+1797321625.593656000 1542.82 1797321625
+замір 2:
+1797321984.285234200 1914.89 1797321985
+1797321990.326634000 1921.01 1797321991
+1797321996.099980100 1927.01 1797321996
+1797322002.047893500 1933.08 1797322002
+1797322007.744008200 1939.06 1797322008
+1797322013.602022200 1945.11 1797322014
+1797322019.471265600 1951.27 1797322020
+замір 3:
+1797322393.869232500 2340.01 1797322394
+1797322399.803035200 2346.13 1797322399
+1797322405.670824200 2352.17 1797322405
+1797322411.522505600 2358.24 1797322411
+1797322417.306056200 2364.28 1797322418
+1797322423.222320800 2370.38 1797322424
+1797322428.932368400 2376.38 1797322428
+
+# Підсумок (з control-load-before-stress.txt і control-load-after-stress.txt, рядки «медіана» і «min–max»)
+p95 «до»:    медіана 1003,8 мс, min–max 859,0–1063,6 мс; p50 487,2 мс; запитів 2878
+p95 «після»: медіана  643,3 мс, min–max 493,3–809,7 мс;  p50  42,0 мс; запитів 8560
+Крит. 13 на одному годиннику: max(після) 809,7 < min(до) 859,0 — діапазони не перетинаються.
+
+# Скрипт прогону (дослівно)
+    #!/usr/bin/env bash
+    # Контрольний прогін stress «до» (16537a4) і «після» (HEAD) підряд на одному годиннику VM (027).
+    set -u
+    ROOT="C:/Users/dimau/OneDrive/Desktop/nodejs/splittrip"
+    OUT="$ROOT/coverage/perf/control"
+    mkdir -p "$OUT"
+    cd "$ROOT"
+    HEAD_SHA=$(git rev-parse HEAD)
+    
+    clock() {
+      docker run -d --rm --name st-clock alpine sleep 120 >/dev/null
+      for i in 0 1 2 3 4 5 6; do
+        h=$(date +%s.%N); v=$(docker exec st-clock cat /proc/uptime | cut -d' ' -f1); e=$(docker exec st-clock date +%s)
+        echo "$h $v $e"; [ $i -lt 6 ] && sleep 5
+      done > "$OUT/clock-$1.raw"
+      docker rm -f st-clock >/dev/null
+      awk -v tag="$1" 'NR==1{h0=$1;v0=$2} END{dh=$1-h0; dv=$2-v0; printf "clock %s: uptime VM %.0f s; host %.3f s, VM %.2f s, drift %+.1f%%\n", tag, $2, dh, dv, (dv/dh-1)*100}' "$OUT/clock-$1.raw" | tee -a "$OUT/summary.txt"
+    }
+    
+    run() { # $1 = tag, $2 = sha, $3 = series
+      local wt="$ROOT/.claude/worktrees/control-$1"
+      git worktree add -q --detach "$wt" "$2"
+      cp "$ROOT/supabase/signing_keys.json" "$wt/supabase/" 2>/dev/null
+      (cd "$wt" && npm ci --no-audit --no-fund --ignore-scripts >/dev/null 2>&1 && npm run load -- "$3" stress > "$OUT/load-$1.log" 2>&1; echo "exit=$? ($1 $2)" | tee -a "$OUT/summary.txt")
+      cp "$wt/docs/specs/lab5-perf-audit/reports/load-$3-stress.txt" "$OUT/load-$1-stress.txt"
+      cp -r "$wt/coverage/perf/$3-stress" "$OUT/$1-stress"
+      [ -e "$wt/node_modules/@splittrip/trip-store" ] && cmd //c "rmdir $(cygpath -w "$wt/node_modules/@splittrip/trip-store")"
+      git worktree remove --force "$wt"
+    }
+    
+    : > "$OUT/summary.txt"
+    clock 1
+    run before 16537a419d5c11ce3b9ab569a472fac53194d409 before
+    clock 2
+    run after "$HEAD_SHA" after
+    clock 3
+    git worktree prune
+    echo "node_modules: $(ls "$ROOT/node_modules" | wc -l)" | tee -a "$OUT/summary.txt"
