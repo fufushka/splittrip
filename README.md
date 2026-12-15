@@ -53,18 +53,18 @@ npm run check   # усі перевірки: формат, лінт, мігра�
 | `npm run test:unit` | Unit-тести `test/unit/` (`ids`, `money`, `balances`, `idempotency`, Auth на фейку) і покриття `balances` від них |
 | `npm run test:api` | API-тести всіх сценаріїв на `STORAGE=memory` (C11) |
 | `npm run coverage` | Unit + API на `memory` з покриттям і пороги гілок на файл (C13) |
-| `npm run mutation [-- before\|after]` | Мутації Stryker (C15); з `before`/`after` — звіт `reports/mutation-<arg>.txt` лаби 5 |
+| `npm run mutation [-- before\|after\|before2\|after2]` | Мутації Stryker (C15); з назвою серії — звіт `reports/mutation-<arg>.txt` лаби 5 |
 | `npm run db:start` / `db:stop` | Локальний Supabase у Docker: Postgres `54322`, API `54321` |
 | `npm run db:migrate` | Міграції `db/migrations/` на `DATABASE_URL` (типово — локальний Supabase) |
 | `npm run lint:migrations` | Лінтер міграцій squawk (C17): структура з `0004`, `db/data`, `db/indexes`; код 1 — порушення, 2 — не вдалося перевірити |
 | `npm run test:api:db` | Ті самі API-тести + тести БД на `STORAGE=postgres` в окремій базі `run_<id>` (C12) |
 | `npm run report:db` | Звіт поведінки на БД: ретраї, збої, fail-fast, N+1 → `reports/09-db-behaviour.txt` |
-| `npm run load -- before\|after [typical\|stress\|staging]` | Навантаження k6 на образі з SHA HEAD (C18); без сценарію — типовий, потім стрес; код 1 — порушено SLO типового, 2 — не вдалося перевірити → `reports/load-<серія>-<сценарій>.txt`, `staging-<серія>.txt` |
+| `npm run load -- before\|after\|before2\|after2 [typical\|stress\|staging]` | Навантаження k6 на образі з SHA HEAD (C18); `before2`/`after2` — крок `get_trip`, без `staging`; без сценарію — типовий, потім стрес; код 1 — порушено SLO типового, 2 — не вдалося перевірити → `reports/load-<серія>-<сценарій>.txt`, `staging-<серія>.txt` |
 | `npm run profile -- before\|after typical\|stress` | Той самий стенд із `--cpu-prof` і `pg_stat_statements` (C19) → `reports/profile-<серія>-<сценарій>.txt` |
 | `npm run perf:seed` | Будує шаблон даних `perf_tpl_<hash>` без вимірів (раз, хвилини); `load`, `profile` і `perf:db` будують його самі, якщо немає |
-| `npm run perf:db -- before\|after` | `EXPLAIN ANALYZE` кожного SQL операцій суміші на типовій і великій поїздці → `reports/db-<серія>.txt` |
-| `npm run perf:compare` | «До → після» і вердикт крит. 13 → `reports/before-after.txt`; код 1 — ціль не досягнуто |
-| `npm run perf:guard -- <sha-до>` | Тест-захист `test/api/perf-guard.test.ts` червоний на коміті до усунення й зелений на HEAD → `reports/guard.txt` |
+| `npm run perf:db -- before\|after\|before2\|after2` | `EXPLAIN ANALYZE` кожного SQL операцій суміші на типовій і великій поїздці → `reports/db-<серія>.txt` |
+| `npm run perf:compare [-- 2]` | «До → після» і вердикт крит. 13 → `reports/before-after.txt`; з `2` — крок `get_trip` (spec-fix-02): серії `before2`/`after2` → `reports/before-after2.txt`; код 1 — ціль не досягнуто |
+| `npm run perf:guard -- <sha-до> [2]` | Тест-захист `test/api/perf-guard.test.ts` червоний на коміті до усунення й зелений на HEAD → `reports/guard.txt`; з `2` — `reports/guard2.txt` |
 | `npm run perf:clean` | Видаляє бази `perf`, `perf_tpl_*` і контейнери `st-perf-*` |
 | `npm run ai-trace` | Показує коміти для кожного промпту в `ai/` |
 | `npm run demo` | Відтворює відмови перевірок, звіти — у `reports/` лаби |
@@ -207,7 +207,10 @@ Path `/ready` — трафік переходить на нову версію �
 [reports/](docs/specs/lab5-perf-audit/reports/): вибір модуля
 [selection.md](docs/specs/lab5-perf-audit/reports/selection.md), порівняння
 [before-after.txt](docs/specs/lab5-perf-audit/reports/before-after.txt) і висновки
-[audit.md](docs/specs/lab5-perf-audit/reports/audit.md) (після серії «після»).
+[audit.md](docs/specs/lab5-perf-audit/reports/audit.md) (після серії «після»). Крок 2 —
+сторінки витрат у `GET /trips/:id`: [spec-fix-02](docs/specs/lab5-perf-audit/spec-fix-02.md),
+[ADR-0036](docs/adr/0036-trip-expenses-pages.md),
+[before-after2.txt](docs/specs/lab5-perf-audit/reports/before-after2.txt).
 
 ```sh
 npm run db:start                  # локальний Supabase: Auth і Postgres стенду
@@ -229,6 +232,13 @@ npm run perf:clean                # прибрати бази perf, perf_tpl_* �
   сценарієм копія шаблону `perf_tpl_<hash>`; бази `postgres` і `run_<id>` не зачіпаються.
 - **Стейдж** — `npm run load -- before|after staging`: лише k6 проти стейджу, 2 VU окремого
   користувача (`PERF_STAGE_*`); поїздки прогону видаляються, результат — у звіті.
+- **Крок 2, `get_trip`** ([ADR-0036](docs/adr/0036-trip-expenses-pages.md)):
+  `GET /trips/:id?limit=<1–100>&cursor=<id>` віддає витрати сторінками — типово 20, новіші
+  першими, `nextCursor` для наступної; учасники й перекази — повністю. Серії `before2` /
+  `after2` знімають поспіль на одному стенді: `npm run load -- before2 stress` на коміті до
+  усунення, `npm run load -- after2 stress` на HEAD, далі `npm run perf:guard -- <sha-до> 2`
+  і `npm run perf:compare -- 2`. Якщо Docker Engine емулює образ `linux/amd64` (Mac на ARM),
+  звіт має про це примітку; з серіями `before` / `after` такі цифри не порівнюють.
 
 ## Пакет `@splittrip/trip-store`
 
