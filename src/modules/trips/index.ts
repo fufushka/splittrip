@@ -4,6 +4,7 @@
  */
 export type {
   Expense,
+  ExpensePage,
   ExpenseShare,
   Participant,
   ParticipantWithTotals,

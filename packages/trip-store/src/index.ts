@@ -6,6 +6,7 @@
 export type {
   Db,
   Expense,
+  ExpensePage,
   ExpenseShare,
   Logger,
   Money,

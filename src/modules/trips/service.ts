@@ -10,6 +10,7 @@ import type { ExpenseInput, TransferInput } from './domain.ts';
 import { NotFoundError } from './errors.ts';
 import type {
   Expense,
+  ExpensePage,
   Participant,
   Transfer,
   Trip,
@@ -22,7 +23,8 @@ import type {
 export interface TripService {
   create(input: { name: string; currency: string }): Promise<Trip>;
   list(page: TripPage): Promise<TripHeader[]>;
-  get(tripId: string): Promise<Trip>;
+  /** Поїздка зі сторінкою витрат: учасники й перекази — повністю (ADR-0036). */
+  get(tripId: string, page: ExpensePage): Promise<Trip>;
   remove(tripId: string): Promise<void>;
   addParticipant(tripId: string, name: string): Promise<Participant>;
   removeParticipant(tripId: string, participantId: string): Promise<void>;
@@ -92,7 +94,8 @@ export function createTripService({ repo, now = () => new Date() }: TripServiceD
 
     list: (page) => repo.list(page),
 
-    get,
+    // Читання — сторінка витрат (ADR-0036); увесь агрегат (`get` вище) — лише для `remove`.
+    get: async (tripId, page) => owned(await repo.findPage(tripId, page), tripId),
 
     async remove(tripId) {
       await get(tripId);

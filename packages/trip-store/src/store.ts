@@ -3,11 +3,13 @@
  * за `trip_id` незалежно від розміру (без N+1); зміна — одна транзакція з `FOR UPDATE`,
  * збереження різниці пакетними запитами на таблицю, не рядок за рядком. Запис витрати чи
  * переказу й баланси — без повного агрегату: шапка, учасники й 4 суми на учасника (ADR-0035).
+ * Читання поїздки — зі сторінкою витрат: рядків — за `limit` і учасниками (ADR-0036).
  * SQL — текст із `$N`, той самий, що збирав тегований шаблон postgres.js; транзакції,
  * таймаути, ретраї й помилки БД — реалізація порту `db` у застосунку.
  */
 import type {
   Expense,
+  ExpensePage,
   Money,
   Participant,
   Query,
@@ -73,6 +75,23 @@ const SELECT_EXPENSE_SHARES = `
         join participants p on p.trip_id = s.trip_id and p.id = s.participant_id
        where e.trip_id = $1
        order by e.id, p.position`;
+/**
+ * Сторінка витрат із частками (ADR-0036): підзапит бере не більше `limit` витрат поїздки,
+ * новіші першими, далі — частки лише цих витрат; рядків у застосунок — не більше `limit` ×
+ * учасників. `page` — порожньо чи `and id < $2`; `limit` — номер останнього параметра.
+ * Учасники — за `trip_id` поїздки, а не часток: без проходу всієї таблиці `participants`.
+ */
+const selectExpensePage = (page: string, limit: string): string => `
+      select e.id, e.payer_id, e.amount, e.split_mode, e.description,
+             s.participant_id, s.amount as share_amount
+        from (select id, payer_id, amount, split_mode, description
+                from expenses
+               where trip_id = $1 ${page}
+               order by id desc
+               limit ${limit}) e
+        join expense_shares s on s.expense_id = e.id
+        join participants p on p.trip_id = $1 and p.id = s.participant_id
+       order by e.id desc, p.position`;
 const SELECT_TRANSFERS = `
       select id, from_id, to_id, amount from transfers where trip_id = $1 order by id`;
 /**
@@ -167,7 +186,7 @@ function header(row: TripRow): TripHeader {
   };
 }
 
-/** Рядки «витрата × частка» (впорядковані за витратою) → витрати з частками. */
+/** Рядки «витрата × частка» (рядки однієї витрати — поспіль) → витрати з частками. */
 function groupExpenses(rows: readonly ExpenseShareRow[]): Expense[] {
   const expenses: Expense[] = [];
   for (const row of rows) {
@@ -191,14 +210,32 @@ function groupExpenses(rows: readonly ExpenseShareRow[]): Expense[] {
   return expenses;
 }
 
-async function load(query: Query, id: string, lock: boolean): Promise<Trip | null> {
+/** Витрати з частками: увесь агрегат або сторінка (ADR-0036). */
+function expenseShares(
+  query: Query,
+  id: string,
+  page: ExpensePage | undefined,
+): Promise<readonly ExpenseShareRow[]> {
+  if (page === undefined) return query<ExpenseShareRow>(SELECT_EXPENSE_SHARES, [id]);
+  return page.cursor === undefined
+    ? query<ExpenseShareRow>(selectExpensePage('', '$2'), [id, page.limit])
+    : query<ExpenseShareRow>(selectExpensePage('and id < $2', '$3'), [id, page.cursor, page.limit]);
+}
+
+/** 4 запити за `trip_id`; без `page` — увесь агрегат, з `page` — сторінка витрат. */
+async function load(
+  query: Query,
+  id: string,
+  lock: boolean,
+  page?: ExpensePage,
+): Promise<Trip | null> {
   const [row] = lock
     ? await query<TripRow>(SELECT_TRIP_FOR_UPDATE, [id])
     : await query<TripRow>(SELECT_TRIP, [id]);
   if (row === undefined) return null;
   const [participants, expenseRows, transferRows] = await Promise.all([
     query<Participant>(SELECT_PARTICIPANTS, [id]),
-    query<ExpenseShareRow>(SELECT_EXPENSE_SHARES, [id]),
+    expenseShares(query, id, page),
     query<TransferRow>(SELECT_TRANSFERS, [id]),
   ]);
   return {
@@ -432,6 +469,15 @@ export function createTripStore({ db, log, currentUser }: TripStoreDeps): TripSt
       // Знімок: 4 запити агрегату бачать один і той самий стан.
       return db.transaction(
         (query) => load(query, id, false),
+        'isolation level repeatable read read only',
+      );
+    },
+
+    findPage(id, page) {
+      log.debug({ tripId: id }, 'storage(postgres): findPage');
+      // Знімок, як у `findById`: шапка, учасники, перекази й сторінка — один і той самий стан.
+      return db.transaction(
+        (query) => load(query, id, false, page),
         'isolation level repeatable read read only',
       );
     },

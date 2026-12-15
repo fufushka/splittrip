@@ -73,6 +73,18 @@ export function createMemoryTripRepository(): TripRepository {
       return Promise.resolve(trips.get(id) ?? null);
     },
 
+    findPage(id, { limit, cursor }) {
+      log.debug({ tripId: id }, 'storage(memory): findPage');
+      const trip = trips.get(id);
+      if (trip === undefined) return Promise.resolve(null);
+      // Як SQL сховища (ADR-0036): новіші першими, строго старіші за курсор.
+      const expenses = trip.expenses
+        .filter((e) => cursor === undefined || e.id < cursor)
+        .sort((a, b) => (a.id < b.id ? 1 : -1))
+        .slice(0, limit);
+      return Promise.resolve({ ...trip, expenses });
+    },
+
     list({ limit, cursor }) {
       const owner = currentUser();
       const page = [...trips.values()]
