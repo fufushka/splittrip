@@ -2,9 +2,10 @@
  * Відтворювана демонстрація конвеєра (C10; лаба 1, крит. 5, 7, 10; лаба 2, крит. 3, 4; C11;
  * лаба 3, крит. 5, C13): у тимчасовому клоні HEAD запускає `npm ci` + `npm run check`, робить
  * брудний коміт, коміт із поганим повідомленням, пуші зі зламаною збіркою та smoke, порушення
- * меж модулів і вимикає unit-тест `balances`, щоб `npm run check` упав на порозі покриття.
- * Реальний вивід кожного сценарію пише в docs/specs/lab3-testing/reports/ (ai/lab3/012, п. 3).
- * Робочу копію не змінює.
+ * меж модулів і вимикає unit-тест `balances`, щоб `npm run check` упав на порозі покриття;
+ * лаба 5 (крит. 8) — порушення меж пакета `@splittrip/trip-store` (сценарій 10). Реальний вивід
+ * кожного сценарію пише в docs/specs/lab5-perf-audit/reports/ (architecture.md лаби 5, розд.
+ * 17, 18). Робочу копію не змінює.
  */
 import { spawnSync } from 'node:child_process';
 import {
@@ -19,7 +20,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const REPORTS = join(process.cwd(), 'docs/specs/lab3-testing/reports');
+const REPORTS = join(process.cwd(), 'docs/specs/lab5-perf-audit/reports');
 const ENV = { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' };
 
 interface Result {
@@ -93,11 +94,11 @@ const head = run('git rev-parse HEAD', process.cwd()).output;
 const root = mkdtempSync(join(tmpdir(), 'splittrip-demo-'));
 const repo = join(root, 'repo');
 const remote = join(root, 'remote.git');
-// Прибираємо лише власні старі звіти (01–09): у reports/ лаби 3 лежать і звіти інших
-// команд (npm test, mutation), яких demo не відтворює. Звіти лаби 2 не чіпаємо.
+// Прибираємо лише власні старі звіти (01–10): у reports/ лаби 5 лежать і звіти вимірів та
+// інших команд (load, profile, mutation), яких demo не відтворює. Звіти лаб 2, 3 не чіпаємо.
 mkdirSync(REPORTS, { recursive: true });
 for (const name of readdirSync(REPORTS)) {
-  if (/^0[1-9][a-z]?-.*\.txt$/.test(name)) rmSync(join(REPORTS, name));
+  if (/^(0[1-9]|10)[a-z]?-.*\.txt$/.test(name)) rmSync(join(REPORTS, name));
 }
 
 try {
@@ -283,6 +284,36 @@ try {
     true,
     [run('npm run check', repo)],
     /balances\/index\.ts .*· НИЖЧЕ/,
+  );
+
+  // 10. Межі пакета (spec лаби 5, крит. 8; architecture.md лаби 5, розд. 12; C6): застосунок
+  // імпортує пакет відносним шляхом і в обхід exports, пакет — src/ і драйвер БД, модуль src/ —
+  // пакет. Кожне порушення має валити C6 своїм правилом.
+  reset();
+  edit(file('src/compose.ts'), (t) =>
+    t.replace(
+      "from '@splittrip/trip-store';",
+      "from '../packages/trip-store/src/index.ts';\n" +
+        "export { createTripStore as deep } from '@splittrip/trip-store/src/store.ts';",
+    ),
+  );
+  appendFileSync(
+    file('packages/trip-store/src/store.ts'),
+    "import { log as appLog } from '../../../src/modules/context/index.ts';\n" +
+      "import postgres from 'postgres';\n" +
+      'export const leaked = [appLog, postgres];\n',
+  );
+  appendFileSync(
+    file('src/modules/storage/index.ts'),
+    "import type { TripStore } from '@splittrip/trip-store';\nexport type LeakedStore = TripStore;\n",
+  );
+  report(
+    '10-package-boundaries',
+    'межі пакета: відносний і глибокий імпорт, src/ і драйвер у пакеті, модуль → пакет',
+    true,
+    [run('npm run boundaries', repo)],
+    // Кожне правило — у виводі, порядок довільний.
+    /^(?=[\s\S]*app-via-package-name)(?=[\s\S]*not-to-unresolvable)(?=[\s\S]*package-no-app)(?=[\s\S]*package-allowlist)(?=[\s\S]*package-users)/,
   );
 } finally {
   rmSync(root, { recursive: true, force: true, maxRetries: 3 });

@@ -4,7 +4,8 @@ import { defineConfig } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig(
-  { ignores: ['dist/', 'coverage/', '.stryker-tmp/'] },
+  // `**/dist/` — і зібрані пакети `packages/*/dist` (ADR-0033).
+  { ignores: ['**/dist/', 'coverage/', '.stryker-tmp/'] },
   js.configs.recommended,
   tseslint.configs.strictTypeChecked,
   tseslint.configs.stylisticTypeChecked,

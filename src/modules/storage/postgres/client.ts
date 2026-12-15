@@ -126,3 +126,41 @@ export function transaction<T>(sql: Sql, fn: (tx: Tx) => Promise<T>, mode?: stri
     () => (mode === undefined ? sql.begin(body) : sql.begin(mode, body)) as Promise<T>,
   );
 }
+
+/** Запит у транзакції: текст із `$1…` і параметри → рядки; форму `Row` БД не перевіряє. */
+export type Query = <Row extends object>(
+  text: string,
+  params: readonly unknown[],
+) => Promise<readonly Row[]>;
+
+/**
+ * Порт `db` пакета `@splittrip/trip-store` (spec-fix-01 лаби 5, п. 2; ADR-0034) — структурна
+ * копія: `storage` пакет не імпортує (C6), сумісність перевіряє `tsc` у `compose.ts`.
+ */
+export interface Db {
+  transaction<T>(fn: (query: Query) => Promise<T>, mode?: string): Promise<T>;
+}
+
+/**
+ * `db` на postgres.js: транзакції — `transaction` (таймаути, до 3 спроб із повтором `fn`,
+ * `SourceUnavailableError`); запит — `unsafe` з `prepare: true`, бо без нього postgres.js
+ * `unsafe` не готує (`node_modules/postgres/src/index.js:122`). Готує він лише за `prepare`
+ * з конфігу підключення (`connection.js:232`), тож протокол — як у тегованого шаблону, і
+ * debug-хук (`onQuery`) бачить ці запити так само.
+ */
+export function createDb(sql: Sql): Db {
+  return {
+    transaction<T>(fn: (query: Query) => Promise<T>, mode?: string): Promise<T> {
+      return transaction(
+        sql,
+        (tx) =>
+          fn(<Row extends object>(text: string, params: readonly unknown[]) =>
+            tx.unsafe<Row[]>(text, params as postgres.ParameterOrJSON<never>[], {
+              prepare: true,
+            }),
+          ),
+        mode,
+      );
+    },
+  };
+}

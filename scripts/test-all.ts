@@ -170,7 +170,8 @@ function logTail(): string {
 }
 
 /**
- * `node dist/main.js` (architecture.md, розд. 3): env інтеграційних + `PORT`, `HOST`, без
+ * `node --conditions=@splittrip/dist dist/main.js` (architecture.md, розд. 3; ADR-0033 — пакети
+ * `packages/*` теж зібрані): env інтеграційних + `PORT`, `HOST`, без
  * `APP_VERSION` (крит. 12 перевіряє git, а не відлуння env) і `NODE_V8_COVERAGE`, без
  * `--env-file`; вивід — у coverage/e2e-app.log. Чекає `GET /ready` = 200; повертає базовий URL.
  */
@@ -180,11 +181,17 @@ async function startApp(env: NodeJS.ProcessEnv): Promise<string> {
   delete appEnv.APP_VERSION;
   delete appEnv.NODE_V8_COVERAGE;
   mkdirSync(dirname(APP_LOG), { recursive: true });
-  say(`$ node dist/main.js (HOST=127.0.0.1 PORT=${String(port)}, вивід → ${APP_LOG})`);
+  say(
+    `$ node --conditions=@splittrip/dist dist/main.js (HOST=127.0.0.1 PORT=${String(port)}, ` +
+      `вивід → ${APP_LOG})`,
+  );
   const log = openSync(APP_LOG, 'w');
   let app: ChildProcess;
   try {
-    app = spawn(process.execPath, ['dist/main.js'], { env: appEnv, stdio: ['ignore', log, log] });
+    app = spawn(process.execPath, ['--conditions=@splittrip/dist', 'dist/main.js'], {
+      env: appEnv,
+      stdio: ['ignore', log, log],
+    });
   } finally {
     closeSync(log);
   }

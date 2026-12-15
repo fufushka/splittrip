@@ -1,4 +1,5 @@
 // Межі модулів з architecture.md лаби 2, розд. 2 (ADR-0006). Номери правил — звідти.
+// Межі пакетів workspace — architecture.md лаби 5, розд. 12 (ADR-0033, ADR-0034).
 const MODULE = '^src/modules/';
 const UNKNOWN_MODULE = `${MODULE}(?!(money|balances|trips|system|http|context|auth|idempotency|storage|ids)/)`;
 const EXTERNAL = [
@@ -119,6 +120,35 @@ module.exports = {
       to: { dependencyTypes: ['core'], path: '^(node:)?crypto$' },
     },
     {
+      name: 'package-no-app',
+      comment: 'Пакет не імпортує застосунок src/ (architecture.md лаби 5, розд. 12)',
+      severity: 'error',
+      from: { path: '^packages/' },
+      to: { path: '^src/' },
+    },
+    {
+      name: 'package-allowlist',
+      comment:
+        'trip-store не імпортує зовнішні пакети й node:* — драйвер дає порт db (spec-fix-01 лаби 5, п. 9)',
+      severity: 'error',
+      from: { path: '^packages/trip-store/' },
+      to: { dependencyTypes: EXTERNAL },
+    },
+    {
+      name: 'app-via-package-name',
+      comment: 'Застосунок імпортує пакет лише як @splittrip/<name>, не відносним шляхом',
+      severity: 'error',
+      from: { path: '^src/' },
+      to: { path: '^packages/', dependencyTypesNot: ['aliased-workspace'] },
+    },
+    {
+      name: 'package-users',
+      comment: '@splittrip/trip-store імпортує лише src/compose.ts (spec-fix-01 лаби 5, п. 9)',
+      severity: 'error',
+      from: { path: '^src/', pathNot: '^src/compose\\.ts$' },
+      to: { path: '^packages/trip-store/' },
+    },
+    {
       name: 'no-import-main',
       comment: 'Ніхто не імпортує main.ts (правило 1)',
       severity: 'error',
@@ -148,6 +178,8 @@ module.exports = {
   ],
   options: {
     doNotFollow: { path: 'node_modules' },
+    // Зібрані пакети (packages/*/dist) — не код для меж; інакше їх сканує `depcruise packages`.
+    exclude: { path: '/dist/' },
     tsPreCompilationDeps: true,
     tsConfig: { fileName: 'tsconfig.json' },
     enhancedResolveOptions: {
