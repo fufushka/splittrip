@@ -124,7 +124,7 @@ export function loadStats(summary: Summary, options: StatsOptions): LoadStats {
   return { windows, whole, ops, slo };
 }
 
-const fmt = (n: number, digits = 1): string => n.toFixed(digits).replace('.', ',');
+export const fmt = (n: number, digits = 1): string => n.toFixed(digits).replace('.', ',');
 
 export function median(values: readonly number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
@@ -140,7 +140,7 @@ function cells(r: Row): string[] {
 }
 
 /** Перша колонка — ліворуч, решта — праворуч. */
-function table(rows: readonly (readonly string[])[]): string[] {
+export function table(rows: readonly (readonly string[])[]): string[] {
   const widths = (rows[0] ?? []).map((_, c) => Math.max(...rows.map((r) => r[c]?.length ?? 0)));
   return rows.map((r) =>
     r

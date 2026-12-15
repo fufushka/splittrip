@@ -40,6 +40,7 @@
     "perf:seed": "node scripts/perf/seed.ts",
     "perf:clean": "node scripts/perf/clean.ts",
     "perf:db": "node scripts/perf/db-report.ts",
+    "perf:compare": "node scripts/perf/compare.ts",
     "check": "npm run format:check && npm run lint && npm run lint:migrations && npm run hygiene && npm run typecheck && npm run boundaries && npm run smoke && npm run test:unit && npm run test:api && npm run coverage",
     "pre-push": "npm run typecheck && npm run boundaries && npm run smoke && npm run test:unit && npm run test:api && npm run coverage"
   },
