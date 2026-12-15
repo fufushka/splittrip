@@ -13,7 +13,11 @@ export interface RunDatabase {
   /** Env інтеграційних: `STORAGE=postgres`, база прогону, локальний Supabase Auth. */
   readonly env: Readonly<Record<string, string>>;
   create(): Promise<void>;
-  migrate(): Promise<void>;
+  /**
+   * Структура з `dir` (типово `db/migrations` відносно cwd); `npm run perf:guard` дає каталог
+   * worktree коміту «до» (architecture.md лаби 5, розд. 13).
+   */
+  migrate(dir?: string): Promise<void>;
   /** Видаляє базу, навіть якщо `create` чи `migrate` упали; закриває адмін-з'єднання. */
   drop(): Promise<void>;
 }
@@ -38,9 +42,9 @@ export function openRunDatabase(): RunDatabase {
     async create() {
       await admin.unsafe(`create database ${name}`);
     },
-    async migrate() {
+    async migrate(dir = 'db/migrations') {
       const sql = connect({ url: runUrl.href, prepare: true, maxConnections: 1 });
-      await migrate(sql, 'db/migrations').finally(() => sql.end({ timeout: 5 }));
+      await migrate(sql, dir).finally(() => sql.end({ timeout: 5 }));
     },
     async drop() {
       try {
