@@ -1,0 +1,533 @@
+# Відтворити: npm run demo (сценарій «чистий клон: npm ci && npm run check»)
+# Очікування: успіх; результат: OK
+# HEAD: 2214cfaeb97b65a94be847eb18ec84dbaac31f97
+
+$ npm ci
+> splittrip@0.1.0 prepare
+> husky
+
+
+added 369 packages, and audited 371 packages in 17s
+
+106 packages are looking for funding
+  run `npm fund` for details
+
+17 vulnerabilities (16 moderate, 1 critical)
+
+To address issues that do not require attention, run:
+  npm audit fix
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+
+Run `npm audit` for details.
+[код виходу: 0]
+
+$ git config core.hooksPath
+.husky/_
+[код виходу: 0]
+
+$ npm run check
+> splittrip@0.1.0 check
+> npm run format:check && npm run lint && npm run lint:migrations && npm run hygiene && npm run typecheck && npm run boundaries && npm run smoke && npm run test:unit && npm run test:api && npm run coverage
+
+
+> splittrip@0.1.0 format:check
+> prettier --check "**/*.{ts,js,cjs,json}"
+
+Checking formatting...
+All matched files use Prettier code style!
+
+> splittrip@0.1.0 lint
+> eslint --max-warnings=0 .
+
+
+> splittrip@0.1.0 lint:migrations
+> node scripts/lint-migrations.ts
+
+C17 lint:migrations: squawk 2.74.0
+C17 lint:migrations: структура (db/migrations з 0004) — немає файлів
+C17 lint:migrations: дані й індекси (db/data, db/indexes) — немає файлів
+C17 lint:migrations: порушень немає
+
+> splittrip@0.1.0 hygiene
+> node scripts/check-hygiene.ts
+
+C3 hygiene: репозиторій чистий
+
+> splittrip@0.1.0 typecheck
+> tsc --noEmit
+
+
+> splittrip@0.1.0 boundaries
+> depcruise src packages --config .dependency-cruiser.cjs
+
+
+✔ no dependency violations found (42 modules, 104 dependencies cruised)
+
+
+> splittrip@0.1.0 smoke
+> npm run build && node --test test/smoke/*.test.ts
+
+
+> splittrip@0.1.0 build
+> tsc -p packages/trip-store/tsconfig.json && tsc -p tsconfig.build.json
+
+▶ smoke: зібраний застосунок
+  ✔ зібраний вхід dist/main.js існує (1.4756ms)
+  ✔ стартує й відповідає на /health (752.267ms)
+  ✔ /version повертає sha поточного коміту (879.3253ms)
+  ✔ /version повертає APP_VERSION, якщо її задано (682.7568ms)
+  ✔ /version повертає unknown без git, а застосунок усе одно стартує (686.2298ms)
+✔ smoke: зібраний застосунок (3003.7269ms)
+ℹ tests 5
+ℹ suites 1
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3140.5676
+
+> splittrip@0.1.0 test:unit
+> node --test --test-timeout=60000 --experimental-test-coverage --test-coverage-include=src/modules/balances/index.ts test/unit/*.test.ts
+
+▶ balances: balancesFromTotals (ADR-0035)
+  ✔ баланс = сплачено − частки + перекази від − перекази до; порядок — порядок сум (2.4039ms)
+✔ balances: balancesFromTotals (ADR-0035) (4.1222ms)
+▶ balances: suggestTransfers, кілька кредиторів (ADR-0011)
+  ✔ кожен кредитор отримує рівно свій баланс; після переказів усі баланси 0 (2.8821ms)
+  ✔ найбільший боржник платить найбільшому кредитору, а не першому в списку (0.9172ms)
+✔ balances: suggestTransfers, кілька кредиторів (ADR-0011) (6.4781ms)
+▶ balances: computeBalances (ADR-0012)
+  ✔ платник поза списком учасників не потрапляє в результат, частка учасника — так (0.2911ms)
+✔ balances: computeBalances (ADR-0012) (0.4476ms)
+▶ trips/domain: newExpense над TripState (ADR-0035)
+  ✔ поділ порівну [b, a] на 101 → частки [a 51, b 50] (2.4437ms)
+  ✔ точний поділ [b 30, a 70] → частки [a 70, b 30] (0.4476ms)
+  ✔ закрита, чужий платник чи учасник, дублікат, частка < 1, Σ часток ≠ сума → помилка (0.8483ms)
+✔ trips/domain: newExpense над TripState (ADR-0035) (5.24ms)
+▶ trips/domain: newTransfer над TripState (ADR-0035)
+  ✔ a → b 50 → переказ з id сервісу (0.2881ms)
+  ✔ закрита, від = кому, чужий відправник чи отримувач → помилка (0.3573ms)
+✔ trips/domain: newTransfer над TripState (ADR-0035) (0.8388ms)
+▶ trips/domain: balancesOfTotals і settlementsOfTotals (ADR-0035)
+  ✔ учасники [B (2), A (1)] → баланси [A 743, B −743] (0.4381ms)
+  ✔ розрахунок: B платить A 743 (0.4448ms)
+✔ trips/domain: balancesOfTotals і settlementsOfTotals (ADR-0035) (1.0755ms)
+▶ ids: UUIDv7
+  ✔ формат RFC 9562: версія 7, варіант 10 (5.6373ms)
+  ✔ монотонні в межах однієї мілісекунди й при відставанні годинника (53.8282ms)
+✔ ids: UUIDv7 (61.1419ms)
+▶ money: allocateEqually (ADR-0010)
+  ✔ 10000 на 3 → [3334, 3333, 3333] (0.521ms)
+  ✔ Σ часток = сума для різних входів (I1) (3.5115ms)
+  ✔ дробові суми й нецілі частки відхиляються (0.8696ms)
+✔ money: allocateEqually (ADR-0010) (5.1599ms)
+▶ balances: computeBalances і suggestTransfers
+  ✔ Σ балансів = 0 (I2); переказ зменшує борг (0.7052ms)
+  ✔ жадібний розрахунок обнуляє всі баланси, не більше n − 1 переказу (ADR-0011) (0.5787ms)
+✔ balances: computeBalances і suggestTransfers (1.4893ms)
+▶ idempotency: стани ключа
+  ✔ дубль, поки перший запит обробляється → IdempotencyInProgressError (409) (3.5075ms)
+  ✔ після успіху повтор отримує збережену відповідь (0.648ms)
+  ✔ 5xx звільняє ключ: повтор виконується знову (0.528ms)
+  ✔ покинутий in_progress ключ перезаймається після lease, не раніше (0.5263ms)
+  ✔ завершений ключ lease не перезаймає: відповідь діє весь TTL (0.353ms)
+✔ idempotency: стани ключа (6.9397ms)
+▶ auth: адаптер Supabase
+  ✔ signup без сесії (увімкнено «Confirm email») → явна помилка конфігурації, не 2xx (45.037ms)
+  ✔ signup: user_already_exists → EmailTakenError; інша 4xx → AuthRejectedError (11.8417ms)
+  ✔ 5xx і обрив з’єднання → AuthUnavailableError (503), а не 401 (15.414ms)
+  ✔ 429 і не-JSON тіло → AuthUnavailableError, а не 401/400/500 (spec-fix-04, п. 5) (14.0483ms)
+  ✔ apikey передається в кожен запит; паролі не йдуть у query (3.7369ms)
+✔ auth: адаптер Supabase (99.5204ms)
+▶ trips/domain: balancesOf — порядок за position
+  ✔ учасники [B (2), A (1)] → баланси [A, B] (2.7352ms)
+✔ trips/domain: balancesOf — порядок за position (5.2419ms)
+▶ trips/domain: removeParticipant — згаданого учасника не прибирають (I5)
+  ✔ лише отримувач переказу → ConflictError participant_in_use (2.4091ms)
+  ✔ лише платник витрати, без власної частки → ConflictError participant_in_use (0.8978ms)
+  ✔ учасник однієї з кількох часток → ConflictError participant_in_use (0.6793ms)
+✔ trips/domain: removeParticipant — згаданого учасника не прибирають (I5) (5.6796ms)
+▶ trips/domain: removeExpense — лише одна витрата
+  ✔ з двох витрат прибрано першу, друга лишається без змін (3.016ms)
+✔ trips/domain: removeExpense — лише одна витрата (4.4695ms)
+▶ trips/domain: removeParticipant — рівно один учасник
+  ✔ незгаданого прибрано, решта учасників лишається без змін (3.2385ms)
+  ✔ неіснуючий у поїздці з учасниками → NotFoundError participant_not_found (0.9131ms)
+  ✔ єдиного учасника прибрано (0.2157ms)
+✔ trips/domain: removeParticipant — рівно один учасник (6.4602ms)
+▶ trips/domain: removeTransfer — лише наявний і лише один переказ
+  ✔ неіснуючий у поїздці з переказами → NotFoundError transfer_not_found (2.4206ms)
+  ✔ з двох переказів прибрано перший, другий лишається без змін (0.98ms)
+✔ trips/domain: removeTransfer — лише наявний і лише один переказ (4.9444ms)
+ℹ tests 38
+ℹ suites 16
+ℹ pass 38
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 514.5504
+ℹ start of coverage report
+ℹ ------------------------------------------------------------
+ℹ file        | line % | branch % | funcs % | uncovered lines
+ℹ ------------------------------------------------------------
+ℹ src         |        |          |         | 
+ℹ  modules    |        |          |         | 
+ℹ   balances  |        |          |         | 
+ℹ    index.ts | 100.00 |   100.00 |  100.00 | 
+ℹ ------------------------------------------------------------
+ℹ all files   | 100.00 |   100.00 |  100.00 | 
+ℹ ------------------------------------------------------------
+ℹ end of coverage report
+
+> splittrip@0.1.0 test:api
+> node --test --test-timeout=120000 test/api/*.test.ts
+
+▶ auth: реєстрація й логін
+  ✔ signup → 201 з користувачем і токенами; email у нижньому регістрі (100.0681ms)
+  ✔ signup з зайнятим email → 409 email_taken (20.6679ms)
+  ✔ signup з некоректним email, коротким чи задовгим паролем → 400 (4.5419ms)
+  ✔ login → 200 і токен працює на /trips (39.0107ms)
+  ✔ невідомий email і хибний пароль — однаковий 401 (без перебору email) (39.4658ms)
+✔ auth: реєстрація й логін (432.292ms)
+▶ auth: refresh і logout
+  ✔ refresh → нова пара токенів, новий access-токен працює (20.2808ms)
+  ✔ невідомий refresh-токен → 401 (1.106ms)
+  ✔ logout → 204; після нього refresh-токен не діє (19.1716ms)
+  ✔ logout без токена → 401 (0.5645ms)
+✔ auth: refresh і logout (41.4334ms)
+▶ auth: доступ до /trips
+  ✔ без токена, з підробленим чи не-Bearer → 401 з WWW-Authenticate (21.9193ms)
+  ✔ прострочений токен → 401 (154.8435ms)
+  ✔ токен з правильними claims, підписаний чужим ключем → 401 (31.8615ms)
+✔ auth: доступ до /trips (209.0287ms)
+▶ доступ: чужа поїздка → 404 на кожен /trips/:id*
+  ✔ жоден ендпоінт не видає й не змінює чужу поїздку (23.9825ms)
+  ✔ GET /trips не показує чужих поїздок (5.4374ms)
+✔ доступ: чужа поїздка → 404 на кожен /trips/:id* (369.7175ms)
+▶ помилки й requestId
+  ✔ problem+json з requestId = X-Request-Id відповіді (1.6561ms)
+  ✔ X-Request-Id клієнта використовується; небезпечний — замінюється UUIDv7 (0.8985ms)
+  ✔ невідомий маршрут → 404 route_not_found; зламаний JSON → 400 (1.586ms)
+  ✔ /health 200, /ready 200 на статиці, /version — без JWT (1.422ms)
+✔ помилки й requestId (5.8401ms)
+▶ ідемпотентність POST /trips* (ADR-0019)
+  ✔ повтор із тим самим ключем → та сама відповідь і одна поїздка (3.9884ms)
+  ✔ без ключа POST виконується; ключ довший за 255 символів → 400 (spec-fix-01, п. 4) (1.5233ms)
+  ✔ той самий ключ з іншим тілом → 422 idempotency_key_reused (1.7221ms)
+  ✔ ключі ізольовані між користувачами (1.6381ms)
+  ✔ 4xx теж відтворюється: повтор не виконує операцію вдруге (3.2141ms)
+✔ ідемпотентність POST /trips* (ADR-0019) (12.4361ms)
+▶ логи (крит. 5, 6)
+  ✔ рядки роута, сервісу й сховища одного запиту мають той самий processId і userId (1.2068ms)
+  ✔ паролі й токени не потрапляють у логи (39.3058ms)
+✔ логи (крит. 5, 6) (40.6675ms)
+▶ паралельні зміни (крит. 7)
+  ✔ close і POST expenses одночасно: рівно одна операція успішна, стан узгоджений (35.8605ms)
+✔ паралельні зміни (крит. 7) (36.0089ms)
+▶ Idempotency-Key: збої сховища ключів
+  ✔ збій збереження відповіді після успіху → клієнт отримує оригінальний 201 (330.8869ms)
+  ✔ паралельний дубль (ключ in_progress) → 409 idempotency_in_progress (82.1662ms)
+✔ Idempotency-Key: збої сховища ключів (413.9737ms)
+﹣ тест-захист: рядки db не ростуть із кількістю витрат (spec-fix-01 лаби 5, п. 6) (0.455ms) # лише для npm run test:api:db
+﹣ N+1 (крит. 10) (0.3324ms) # лише для npm run test:api:db
+﹣ ретраї тимчасових помилок (крит. 8) (0.0852ms) # лише для npm run test:api:db
+﹣ збій джерела під час роботи (крит. 9) (0.1383ms) # лише для npm run test:api:db
+﹣ /ready не висить на «завислій» БД (spec-fix-04, п. 6) (0.1121ms) # лише для npm run test:api:db
+﹣ fail-fast на старті (крит. 9) (0.0576ms) # лише для npm run test:api:db
+﹣ сховище напряму: повтори й покинуті ключі (spec-fix-04, п. 3–4) (0.0618ms) # лише для npm run test:api:db
+﹣ обмеження БД — друга лінія інваріантів (0.0568ms) # лише для npm run test:api:db
+﹣ крит. 16: міграції структури до HTTP (0.4394ms) # лише для npm run test:api:db
+﹣ крит. 17: seed з SEED_OWNER_ID (0.0851ms) # лише для npm run test:api:db
+﹣ крит. 18–19: фон після HTTP і один виконавець (0.0543ms) # лише для npm run test:api:db
+﹣ крит. 20: збій фону (0.07ms) # лише для npm run test:api:db
+﹣ крит. 21: перерваний індекс (0.0943ms) # лише для npm run test:api:db
+﹣ крит. 22: лог старту (0.0908ms) # лише для npm run test:api:db
+▶ поїздки: створення, список, перегляд, видалення
+  ✔ POST /trips → 201 відкрита поїздка без учасників (7.5909ms)
+  ✔ POST /trips з порожньою назвою, невідомою валютою чи зайвим полем → 400 (7.5291ms)
+  ✔ GET /trips — лише свої, новіші першими, з курсором (25.2977ms)
+  ✔ GET /trips з limit поза 1–100 чи некоректним курсором → 400 (3.3546ms)
+  ✔ GET /trips/:id → агрегат з учасниками, витратами й переказами (6.3462ms)
+  ✔ GET /trips/:id неіснуючої → 404; некоректний id → 400 (1.6204ms)
+  ✔ DELETE /trips/:id → 204 для відкритої й закритої; потім 404 (5.142ms)
+  ✔ DELETE /trips/:id з учасниками, витратами й переказами → 204, каскадно (контракт) (4.3377ms)
+✔ поїздки: створення, список, перегляд, видалення (376.246ms)
+▶ учасники
+  ✔ додати → 201 з position за порядком; прибрати незгаданого → 204 (3.0984ms)
+  ✔ порожнє ім’я → 400; неіснуючий учасник → 404 (1.8409ms)
+  ✔ прибрати згаданого у витраті чи переказі → 409 participant_in_use (I5) (7.7071ms)
+✔ учасники (12.8791ms)
+▶ витрати
+  ✔ поділ порівну: залишкові копійки — першим за порядком додавання (ADR-0010) (3.3745ms)
+  ✔ точні частки; платник може не входити в поділ (2.2786ms)
+  ✔ частки exact — за порядком додавання учасників, як у БД (spec-fix-02, п. 2) (3.16ms)
+  ✔ порівну, менше копійки на учасника → 422 share_too_small (spec-fix-04, п. 1) (3.4539ms)
+  ✔ Σ часток ≠ сумі → 422 shares_sum_mismatch (I1) (2.0718ms)
+  ✔ чужий учасник (платник чи частка) → 422 unknown_participant (I3) (4.1363ms)
+  ✔ дубль учасника в поділі → 422 duplicate_participant (1.9653ms)
+  ✔ некоректна форма: сума 0, дробова, рядком, булева; невідомий mode → 400 (5.37ms)
+  ✔ PUT → 200, частки перераховано, інша витрата без змін; неіснуюча → 404 (8.0228ms)
+  ✔ DELETE → 204; повторно → 404 (3.5923ms)
+✔ витрати (37.8481ms)
+▶ перекази, баланси, розрахунок, закриття
+  ✔ сценарій повністю: витрата → баланси → пропозиції → перекази → закриття (8.0188ms)
+  ✔ переказ сам собі → 422; чужому → 422; неіснуючий → 404 при видаленні (3.3446ms)
+  ✔ помилковий переказ видаляється → 204; переплата лише змінює баланс (3.3727ms)
+  ✔ закрита поїздка не змінюється: кожна зміна → 409 trip_closed (I4) (9.8228ms)
+✔ перекази, баланси, розрахунок, закриття (24.7783ms)
+ℹ tests 53
+ℹ suites 27
+ℹ pass 53
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1280.4981
+
+> splittrip@0.1.0 coverage
+> npm run test:cov && node scripts/check-coverage.ts coverage/lcov.info
+
+
+> splittrip@0.1.0 test:cov
+> node -e "require('node:fs').mkdirSync('coverage',{recursive:true})" && node --test --test-timeout=120000 --experimental-test-coverage --test-coverage-include=src/**/*.ts --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./scripts/level-summary.ts --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info test/unit/*.test.ts test/api/*.test.ts
+
+▶ auth: реєстрація й логін
+  ✔ signup → 201 з користувачем і токенами; email у нижньому регістрі (115.177ms)
+  ✔ signup з зайнятим email → 409 email_taken (25.0727ms)
+  ✔ signup з некоректним email, коротким чи задовгим паролем → 400 (4.4642ms)
+  ✔ login → 200 і токен працює на /trips (42.9596ms)
+  ✔ невідомий email і хибний пароль — однаковий 401 (без перебору email) (40.5195ms)
+✔ auth: реєстрація й логін (510.9215ms)
+▶ auth: refresh і logout
+  ✔ refresh → нова пара токенів, новий access-токен працює (20.4699ms)
+  ✔ невідомий refresh-токен → 401 (1.7107ms)
+  ✔ logout → 204; після нього refresh-токен не діє (20.8753ms)
+  ✔ logout без токена → 401 (0.8251ms)
+✔ auth: refresh і logout (44.1749ms)
+▶ auth: доступ до /trips
+  ✔ без токена, з підробленим чи не-Bearer → 401 з WWW-Authenticate (24.3702ms)
+  ✔ прострочений токен → 401 (86.4678ms)
+  ✔ токен з правильними claims, підписаний чужим ключем → 401 (42.6294ms)
+✔ auth: доступ до /trips (153.7333ms)
+▶ доступ: чужа поїздка → 404 на кожен /trips/:id*
+  ✔ жоден ендпоінт не видає й не змінює чужу поїздку (29.9283ms)
+  ✔ GET /trips не показує чужих поїздок (8.0162ms)
+✔ доступ: чужа поїздка → 404 на кожен /trips/:id* (456.5226ms)
+▶ помилки й requestId
+  ✔ problem+json з requestId = X-Request-Id відповіді (2.4122ms)
+  ✔ X-Request-Id клієнта використовується; небезпечний — замінюється UUIDv7 (1.424ms)
+  ✔ невідомий маршрут → 404 route_not_found; зламаний JSON → 400 (2.93ms)
+  ✔ /health 200, /ready 200 на статиці, /version — без JWT (1.8332ms)
+✔ помилки й requestId (8.9056ms)
+▶ ідемпотентність POST /trips* (ADR-0019)
+  ✔ повтор із тим самим ключем → та сама відповідь і одна поїздка (5.5335ms)
+  ✔ без ключа POST виконується; ключ довший за 255 символів → 400 (spec-fix-01, п. 4) (1.9263ms)
+  ✔ той самий ключ з іншим тілом → 422 idempotency_key_reused (2.0392ms)
+  ✔ ключі ізольовані між користувачами (1.9657ms)
+  ✔ 4xx теж відтворюється: повтор не виконує операцію вдруге (3.9497ms)
+✔ ідемпотентність POST /trips* (ADR-0019) (15.7128ms)
+▶ логи (крит. 5, 6)
+  ✔ рядки роута, сервісу й сховища одного запиту мають той самий processId і userId (1.4777ms)
+  ✔ паролі й токени не потрапляють у логи (37.0338ms)
+✔ логи (крит. 5, 6) (38.6565ms)
+▶ паралельні зміни (крит. 7)
+  ✔ close і POST expenses одночасно: рівно одна операція успішна, стан узгоджений (48.2428ms)
+✔ паралельні зміни (крит. 7) (48.4242ms)
+▶ Idempotency-Key: збої сховища ключів
+  ✔ збій збереження відповіді після успіху → клієнт отримує оригінальний 201 (383.6693ms)
+  ✔ паралельний дубль (ключ in_progress) → 409 idempotency_in_progress (101.1442ms)
+✔ Idempotency-Key: збої сховища ключів (486.2044ms)
+﹣ тест-захист: рядки db не ростуть із кількістю витрат (spec-fix-01 лаби 5, п. 6) (0.5555ms) # лише для npm run test:api:db
+﹣ N+1 (крит. 10) (0.6447ms) # лише для npm run test:api:db
+﹣ ретраї тимчасових помилок (крит. 8) (0.153ms) # лише для npm run test:api:db
+﹣ збій джерела під час роботи (крит. 9) (0.0756ms) # лише для npm run test:api:db
+﹣ /ready не висить на «завислій» БД (spec-fix-04, п. 6) (0.0828ms) # лише для npm run test:api:db
+﹣ fail-fast на старті (крит. 9) (0.0667ms) # лише для npm run test:api:db
+﹣ сховище напряму: повтори й покинуті ключі (spec-fix-04, п. 3–4) (0.0739ms) # лише для npm run test:api:db
+﹣ обмеження БД — друга лінія інваріантів (0.1058ms) # лише для npm run test:api:db
+﹣ крит. 16: міграції структури до HTTP (1.624ms) # лише для npm run test:api:db
+﹣ крит. 17: seed з SEED_OWNER_ID (0.1283ms) # лише для npm run test:api:db
+﹣ крит. 18–19: фон після HTTP і один виконавець (0.1049ms) # лише для npm run test:api:db
+﹣ крит. 20: збій фону (0.0911ms) # лише для npm run test:api:db
+﹣ крит. 21: перерваний індекс (0.0762ms) # лише для npm run test:api:db
+﹣ крит. 22: лог старту (0.0682ms) # лише для npm run test:api:db
+▶ поїздки: створення, список, перегляд, видалення
+  ✔ POST /trips → 201 відкрита поїздка без учасників (5.991ms)
+  ✔ POST /trips з порожньою назвою, невідомою валютою чи зайвим полем → 400 (6.9397ms)
+  ✔ GET /trips — лише свої, новіші першими, з курсором (24.8134ms)
+  ✔ GET /trips з limit поза 1–100 чи некоректним курсором → 400 (5.5475ms)
+  ✔ GET /trips/:id → агрегат з учасниками, витратами й переказами (7.8217ms)
+  ✔ GET /trips/:id неіснуючої → 404; некоректний id → 400 (1.9292ms)
+  ✔ DELETE /trips/:id → 204 для відкритої й закритої; потім 404 (5.925ms)
+  ✔ DELETE /trips/:id з учасниками, витратами й переказами → 204, каскадно (контракт) (5.0473ms)
+✔ поїздки: створення, список, перегляд, видалення (410.7835ms)
+▶ учасники
+  ✔ додати → 201 з position за порядком; прибрати незгаданого → 204 (3.6131ms)
+  ✔ порожнє ім’я → 400; неіснуючий учасник → 404 (2.3225ms)
+  ✔ прибрати згаданого у витраті чи переказі → 409 participant_in_use (I5) (8.7383ms)
+✔ учасники (14.9716ms)
+▶ витрати
+  ✔ поділ порівну: залишкові копійки — першим за порядком додавання (ADR-0010) (5.6937ms)
+  ✔ точні частки; платник може не входити в поділ (3.1597ms)
+  ✔ частки exact — за порядком додавання учасників, як у БД (spec-fix-02, п. 2) (4.261ms)
+  ✔ порівну, менше копійки на учасника → 422 share_too_small (spec-fix-04, п. 1) (3.9504ms)
+  ✔ Σ часток ≠ сумі → 422 shares_sum_mismatch (I1) (2.5996ms)
+  ✔ чужий учасник (платник чи частка) → 422 unknown_participant (I3) (4.5098ms)
+  ✔ дубль учасника в поділі → 422 duplicate_participant (2.2047ms)
+  ✔ некоректна форма: сума 0, дробова, рядком, булева; невідомий mode → 400 (7.137ms)
+  ✔ PUT → 200, частки перераховано, інша витрата без змін; неіснуюча → 404 (9.8747ms)
+  ✔ DELETE → 204; повторно → 404 (3.9291ms)
+✔ витрати (47.8312ms)
+▶ перекази, баланси, розрахунок, закриття
+  ✔ сценарій повністю: витрата → баланси → пропозиції → перекази → закриття (10.0347ms)
+  ✔ переказ сам собі → 422; чужому → 422; неіснуючий → 404 при видаленні (4.1885ms)
+  ✔ помилковий переказ видаляється → 204; переплата лише змінює баланс (4.1589ms)
+  ✔ закрита поїздка не змінюється: кожна зміна → 409 trip_closed (I4) (10.8116ms)
+✔ перекази, баланси, розрахунок, закриття (29.4156ms)
+▶ balances: balancesFromTotals (ADR-0035)
+  ✔ баланс = сплачено − частки + перекази від − перекази до; порядок — порядок сум (2.5079ms)
+✔ balances: balancesFromTotals (ADR-0035) (4.0746ms)
+▶ balances: suggestTransfers, кілька кредиторів (ADR-0011)
+  ✔ кожен кредитор отримує рівно свій баланс; після переказів усі баланси 0 (3.1123ms)
+  ✔ найбільший боржник платить найбільшому кредитору, а не першому в списку (4.2797ms)
+✔ balances: suggestTransfers, кілька кредиторів (ADR-0011) (9.2049ms)
+▶ balances: computeBalances (ADR-0012)
+  ✔ платник поза списком учасників не потрапляє в результат, частка учасника — так (0.3106ms)
+✔ balances: computeBalances (ADR-0012) (0.4891ms)
+▶ trips/domain: newExpense над TripState (ADR-0035)
+  ✔ поділ порівну [b, a] на 101 → частки [a 51, b 50] (3.3763ms)
+  ✔ точний поділ [b 30, a 70] → частки [a 70, b 30] (0.6252ms)
+  ✔ закрита, чужий платник чи учасник, дублікат, частка < 1, Σ часток ≠ сума → помилка (1.1187ms)
+✔ trips/domain: newExpense над TripState (ADR-0035) (7.1851ms)
+▶ trips/domain: newTransfer над TripState (ADR-0035)
+  ✔ a → b 50 → переказ з id сервісу (0.4691ms)
+  ✔ закрита, від = кому, чужий відправник чи отримувач → помилка (0.5885ms)
+✔ trips/domain: newTransfer над TripState (ADR-0035) (1.3507ms)
+▶ trips/domain: balancesOfTotals і settlementsOfTotals (ADR-0035)
+  ✔ учасники [B (2), A (1)] → баланси [A 743, B −743] (0.8295ms)
+  ✔ розрахунок: B платить A 743 (0.5154ms)
+✔ trips/domain: balancesOfTotals і settlementsOfTotals (ADR-0035) (1.7109ms)
+▶ ids: UUIDv7
+  ✔ формат RFC 9562: версія 7, варіант 10 (7.4884ms)
+  ✔ монотонні в межах однієї мілісекунди й при відставанні годинника (72.2455ms)
+✔ ids: UUIDv7 (85.5274ms)
+▶ money: allocateEqually (ADR-0010)
+  ✔ 10000 на 3 → [3334, 3333, 3333] (0.576ms)
+  ✔ Σ часток = сума для різних входів (I1) (3.8968ms)
+  ✔ дробові суми й нецілі частки відхиляються (0.9928ms)
+✔ money: allocateEqually (ADR-0010) (5.7554ms)
+▶ balances: computeBalances і suggestTransfers
+  ✔ Σ балансів = 0 (I2); переказ зменшує борг (0.6972ms)
+  ✔ жадібний розрахунок обнуляє всі баланси, не більше n − 1 переказу (ADR-0011) (0.5136ms)
+✔ balances: computeBalances і suggestTransfers (1.439ms)
+▶ idempotency: стани ключа
+  ✔ дубль, поки перший запит обробляється → IdempotencyInProgressError (409) (5.3698ms)
+  ✔ після успіху повтор отримує збережену відповідь (0.6625ms)
+  ✔ 5xx звільняє ключ: повтор виконується знову (0.5133ms)
+  ✔ покинутий in_progress ключ перезаймається після lease, не раніше (0.5466ms)
+  ✔ завершений ключ lease не перезаймає: відповідь діє весь TTL (0.5047ms)
+✔ idempotency: стани ключа (9.4056ms)
+▶ auth: адаптер Supabase
+  ✔ signup без сесії (увімкнено «Confirm email») → явна помилка конфігурації, не 2xx (45.2577ms)
+  ✔ signup: user_already_exists → EmailTakenError; інша 4xx → AuthRejectedError (10.6767ms)
+  ✔ 5xx і обрив з’єднання → AuthUnavailableError (503), а не 401 (13.4993ms)
+  ✔ 429 і не-JSON тіло → AuthUnavailableError, а не 401/400/500 (spec-fix-04, п. 5) (12.5456ms)
+  ✔ apikey передається в кожен запит; паролі не йдуть у query (6.4571ms)
+✔ auth: адаптер Supabase (107.3216ms)
+▶ trips/domain: balancesOf — порядок за position
+  ✔ учасники [B (2), A (1)] → баланси [A, B] (2.8626ms)
+✔ trips/domain: balancesOf — порядок за position (4.872ms)
+▶ trips/domain: removeParticipant — згаданого учасника не прибирають (I5)
+  ✔ лише отримувач переказу → ConflictError participant_in_use (2.5088ms)
+  ✔ лише платник витрати, без власної частки → ConflictError participant_in_use (0.7725ms)
+  ✔ учасник однієї з кількох часток → ConflictError participant_in_use (0.49ms)
+✔ trips/domain: removeParticipant — згаданого учасника не прибирають (I5) (5.6507ms)
+▶ trips/domain: removeExpense — лише одна витрата
+  ✔ з двох витрат прибрано першу, друга лишається без змін (4.0639ms)
+✔ trips/domain: removeExpense — лише одна витрата (5.7504ms)
+▶ trips/domain: removeParticipant — рівно один учасник
+  ✔ незгаданого прибрано, решта учасників лишається без змін (3.5745ms)
+  ✔ неіснуючий у поїздці з учасниками → NotFoundError participant_not_found (0.8658ms)
+  ✔ єдиного учасника прибрано (0.2092ms)
+✔ trips/domain: removeParticipant — рівно один учасник (6.3015ms)
+▶ trips/domain: removeTransfer — лише наявний і лише один переказ
+  ✔ неіснуючий у поїздці з переказами → NotFoundError transfer_not_found (1.7594ms)
+  ✔ з двох переказів прибрано перший, другий лишається без змін (0.8336ms)
+✔ trips/domain: removeTransfer — лише наявний і лише один переказ (4.0963ms)
+ℹ tests 91
+ℹ suites 43
+ℹ pass 91
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1595.5433
+ℹ start of coverage report
+ℹ -------------------------------------------------------------------------------------------------------------------------
+ℹ file               | line % | branch % | funcs % | uncovered lines
+ℹ -------------------------------------------------------------------------------------------------------------------------
+ℹ src                |        |          |         | 
+ℹ  compose.ts        |  62.23 |    53.85 |   40.00 | 62-68 71-74 84-98 110-141 160-169 176-178
+ℹ  modules           |        |          |         | 
+ℹ   auth             |        |          |         | 
+ℹ    index.ts        | 100.00 |   100.00 |  100.00 | 
+ℹ    memory.ts       |  99.18 |    93.33 |  100.00 | 79
+ℹ    model.ts        | 100.00 |   100.00 |  100.00 | 
+ℹ    supabase.ts     |  81.17 |    82.76 |   64.29 | 72 85-91 125-129 133-134 138-151
+ℹ   balances         |        |          |         | 
+ℹ    index.ts        | 100.00 |   100.00 |  100.00 | 
+ℹ   context          |        |          |         | 
+ℹ    index.ts        |  96.34 |    73.33 |   66.67 | 33-34 77
+ℹ   http             |        |          |         | 
+ℹ    index.ts        | 100.00 |    85.71 |  100.00 | 
+ℹ    problems.ts     |  96.84 |    77.14 |  100.00 | 59-60 69
+ℹ    routes          |        |          |         | 
+ℹ     auth.ts        | 100.00 |   100.00 |  100.00 | 
+ℹ     trips.ts       | 100.00 |   100.00 |  100.00 | 
+ℹ    schemas.ts      | 100.00 |   100.00 |  100.00 | 
+ℹ   idempotency      |        |          |         | 
+ℹ    index.ts        | 100.00 |    95.24 |  100.00 | 
+ℹ   ids              |        |          |         | 
+ℹ    index.ts        | 100.00 |    80.00 |  100.00 | 
+ℹ   money            |        |          |         | 
+ℹ    index.ts        | 100.00 |   100.00 |  100.00 | 
+ℹ   storage          |        |          |         | 
+ℹ    background.ts   |  30.05 |   100.00 |    0.00 | 40-50 52-56 59-75 77-83 86-100 103-113 116-123 130-183
+ℹ    index.ts        |  73.02 |   100.00 |   75.00 | 47-63
+ℹ    memory          |        |          |         | 
+ℹ     idempotency.ts | 100.00 |   100.00 |  100.00 | 
+ℹ     trips.ts       |  98.36 |    86.84 |  100.00 | 56-57
+ℹ    migrate.ts      |  37.67 |    50.00 |    0.00 | 30-32 36-46 67-70 77-90 92-96 100-140 152-173 178-188 190-197 204-223
+ℹ    postgres        |        |          |         | 
+ℹ     client.ts      |  59.04 |   100.00 |    0.00 | 57-59 62-65 67-70 74-78 84-94 97-113 120-128 152-166
+ℹ     idempotency.ts |  27.12 |   100.00 |    0.00 | 17-59
+ℹ    seed.ts         |  46.43 |   100.00 |    0.00 | 14-28
+ℹ   system           |        |          |         | 
+ℹ    index.ts        |  96.49 |    77.78 |   75.00 | 30-31
+ℹ   trips            |        |          |         | 
+ℹ    domain.ts       | 100.00 |    96.00 |  100.00 | 
+ℹ    errors.ts       | 100.00 |    85.71 |   83.33 | 
+ℹ    index.ts        | 100.00 |   100.00 |  100.00 | 
+ℹ    service.ts      | 100.00 |    97.73 |  100.00 | 
+ℹ -------------------------------------------------------------------------------------------------------------------------
+ℹ all files          |  82.48 |    90.93 |   82.93 | 
+ℹ -------------------------------------------------------------------------------------------------------------------------
+ℹ end of coverage report
+
+Підсумок за рівнями:
+  unit         · тестів 38 · пройшло 38 · впало 0 · пропущено 0
+  API (memory) · тестів 53 · пройшло 53 · впало 0 · пропущено 0
+C13 coverage: гілки на файл за coverage/lcov.info
+  src/modules/money/index.ts       · гілки 100.00% (13/13) · поріг 90% · OK · довідково: рядки 100.00% (44/44)
+  src/modules/balances/index.ts    · гілки 100.00% (23/23) · поріг 100% · OK · довідково: рядки 100.00% (133/133)
+  src/modules/trips/domain.ts      · гілки 96.00% (72/75) · поріг 90% · OK · довідково: рядки 100.00% (214/214)
+  src/modules/trips/service.ts     · гілки 97.73% (43/44) · поріг 90% · OK · довідково: рядки 100.00% (156/156)
+  src/modules/idempotency/index.ts · гілки 95.24% (20/21) · поріг 90% · OK · довідково: рядки 100.00% (112/112)
+C13 coverage: усі пороги виконано
+(node:1624) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 end listeners added to [TestsStream]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit
+(Use `node --trace-warnings ...` to show where the warning was created)
+[код виходу: 0]
