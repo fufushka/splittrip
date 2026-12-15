@@ -35,6 +35,8 @@
     "pre-commit": "lint-staged && npm run hygiene && npm run lint:migrations",
     "demo": "node scripts/demo-guards.ts",
     "mutation": "node scripts/mutation.ts",
+    "perf:seed": "node scripts/perf/seed.ts",
+    "perf:db": "node scripts/perf/db-report.ts",
     "check": "npm run format:check && npm run lint && npm run lint:migrations && npm run hygiene && npm run typecheck && npm run boundaries && npm run smoke && npm run test:unit && npm run test:api && npm run coverage",
     "pre-push": "npm run typecheck && npm run boundaries && npm run smoke && npm run test:unit && npm run test:api && npm run coverage"
   },
