@@ -1,0 +1,56 @@
+# Відтворити: npm run profile -- after typical
+# /version: df78b11b0f47114ab6976e6be03a63d83fb8547f
+# Вікно: 2026-12-15T07:52:39.507Z – 2026-12-15T07:53:37.562Z (60.0 с); запитів k6: 1489 (24.8/с); латентність k6: середня 16.205 мс
+
+Топ-15 функцій за self-часом (.cpuprofile у вікні: CPU 8603.6 мс, (idle) 51375.4 мс; % — від CPU)
+ #  функція              файл:рядок                                   модуль          мс          %
+ 1  (garbage collector)  —                                            GC              1189.1  13.8%
+ 2  writeBuffer          —                                            storage         1042.2  12.1%
+ 3  (program)            —                                            program         795.5    9.2%
+ 4  utf8Slice            —                                            storage         408.2    4.7%
+ 5  DataRow              node_modules/postgres/src/connection.js:492  storage         337.6    3.9%
+ 6  serialize            node_modules/fastify/lib/reply.js:1085       http            320.8    3.7%
+ 7  toString             node:buffer:921                              storage/http    272.8    3.2%
+ 8  writeUtf8String      —                                            http            268.2    3.1%
+ 9  Result               node_modules/postgres/src/result.js:2        storage         252.2    2.9%
+10  (anonymous)          —                                            http/storage/…  144.5    1.7%
+11  build                node_modules/postgres/src/connection.js:224  storage         142.8    1.7%
+12  writeGeneric         node:internal/stream_base_commons:93         http/storage    120.5    1.4%
+13  runMicrotasks        —                                            без власника    99.1     1.2%
+14  handle               node_modules/postgres/src/connection.js:461  storage         88.7     1.0%
+15  groupExpenses        packages/trip-store/dist/store.js:97         trip-store      87.3     1.0%
+
+Модулі, мс на запит (CPU — .cpuprofile, SQL — pg_stat_statements; частка — від середньої латентності k6 16.205 мс)
+модуль                         CPU    SQL   разом  частка
+storage                      2.451  4.631   7.081   43.7%
+http                         0.779      —   0.779    4.8%
+auth                         0.365      —   0.365    2.3%
+context                      0.126      —   0.126    0.8%
+trip-store                   0.126      —   0.126    0.8%
+ids                          0.113      —   0.113    0.7%
+trips                        0.019      —   0.019    0.1%
+idempotency                  0.012      —   0.012    0.1%
+balances                     0.008      —   0.008    0.0%
+money                        0.001      —   0.001    0.0%
+GC                           0.799      —   0.799    4.9%
+program                      0.534      —   0.534    3.3%
+без власника                 0.444      —   0.444    2.7%
+очікування (залишок)                        5.796   35.8%
+разом = середня латентність                16.205  100.0%
+
+SQL storage за портами (база perf: різниця знімків pg_stat_statements на межах вікна)
+порт                   викликів  на запит  рядків  на запит      мс  мс/запит
+репозиторій поїздок        5955      4.00  498989     335.1  6752.1     4.535
+ключі ідемпотентності       834      0.56     556       0.4    80.1     0.054
+транзакція                 4087      2.74    2044       1.4    62.6     0.042
+інше                          0      0.00       0       0.0     0.0     0.000
+разом                     10876      7.30  501589     336.9  6894.8     4.631
+Примітка: COMMIT майже не потрапляє в pg_stat_statements — postgres.js шле його як іменований prepared statement без queryId, тож час COMMIT (скидання WAL) лишається в «очікуванні (залишок)», а не в порту «транзакція».
+
+CPU проти очікування
+CPU процесу (cpuUsage, user + system): 18028.9 мс за вікно = 12.108 мс/запит — 74.7% середньої латентності; решта 4.097 мс — очікування
+ELU: середнє 0.648, p95 секунд 0.670 (секунд у вікні: 60)
+Затримка event loop, мс (значення гістограми − роздільність 10 мс): p50 0.14, p99 1.35 — медіани посекундних; max 9.86
+Пік пам'яті у вікні: rss 130.6 МіБ, heapUsed 28.5 МіБ
+
+p95 цього прогону: 39.8 мс — з --cpu-prof і probe.ts, тож з накладними витратами профайлера; p95 для SLO й порівнянь — reports/load-after-typical.txt (npm run load).
