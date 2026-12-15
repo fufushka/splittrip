@@ -17,7 +17,7 @@ import { monitorEventLoopDelay, performance } from 'node:perf_hooks';
 
 /** Рядок `probe.jsonl` — інтервал `(tMs − dtMs, tMs]`. */
 export interface ProbeSample {
-  /** Кінець інтервалу, epoch мс (`Date.now()`) — шкала `PERF_T0` з k6. */
+  /** Кінець інтервалу, epoch мс (`Date.now()`) — шкала міток `PERF_PHASE` з k6. */
   readonly tMs: number;
   /** Кінець інтервалу на монотонному годиннику, мкс — шкала міток `.cpuprofile`. */
   readonly monoUs: number;

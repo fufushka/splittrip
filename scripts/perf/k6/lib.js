@@ -78,6 +78,41 @@ function tags(op, repeats, windowS) {
   return { win: String(win), phase: 'measure', mop: op };
 }
 
+/** Крок паузи VU 1: на стільки, не більше, запізнюється мітка переходу під час паузи. */
+const MARK_STEP_S = 0.1;
+const marked = { measure: false, end: false };
+
+/**
+ * Межі вікна виміру для `npm run profile` (розд. 6): VU 1 друкує `PERF_PHASE <фаза> <epoch мс>`,
+ * щойно вперше бачить фазу `measure` і кінець сценарію (`progress` = 1) — за годинником
+ * виконавця, як і теги. Після кінця нових ітерацій немає, тож «кінець» VU 1 помічає після
+ * запиту чи під час паузи. Решта VU і запити від цього не змінюються.
+ */
+function markPhase(repeats, windowS) {
+  if (__VU !== 1) return;
+  const progress = exec.scenario.progress;
+  if (!marked.measure && progress * (WARMUP_S + repeats * windowS) >= WARMUP_S) {
+    marked.measure = true;
+    console.log(`PERF_PHASE measure ${Date.now()}`);
+  }
+  if (!marked.end && progress >= 1) {
+    marked.end = true;
+    console.log(`PERF_PHASE end ${Date.now()}`);
+  }
+}
+
+/** Пауза; VU 1 спить кроками по `MARK_STEP_S`, щоб помітити перехід фази під час паузи. */
+function pauseFor(seconds, repeats, windowS) {
+  if (__VU !== 1) {
+    sleep(seconds);
+    return;
+  }
+  for (let left = seconds; left > 0; left -= MARK_STEP_S) {
+    sleep(Math.min(MARK_STEP_S, left));
+    markPhase(repeats, windowS);
+  }
+}
+
 /** `POST /auth/login` застосунку → access-токен; без токена сценарій не має сенсу. */
 export function login(email, password) {
   const res = http.post(`${BASE_URL}/auth/login`, JSON.stringify({ email, password }), {
@@ -93,11 +128,11 @@ function pick(rnd, items) {
 
 /**
  * Одна ітерація VU = одна операція суміші над однією з поїздок (+ пауза). Порядок викликів
- * `rnd` фіксований, тож послідовність VU повторюється між серіями. Перша ітерація VU 1 друкує
- * `PERF_T0 <epoch мс>` — старт сценарію, від якого профіль ріже ряди (розд. 6).
+ * `rnd` фіксований, тож послідовність VU повторюється між серіями. VU 1 друкує межі вікна
+ * виміру (`markPhase`), за якими профіль ріже ряди (розд. 6).
  */
 export function iteration({ token, trips, rnd, repeats, windowS, pause, keyPrefix = '' }) {
-  if (__VU === 1 && __ITER === 0) console.log(`PERF_T0 ${exec.scenario.startTime}`);
+  markPhase(repeats, windowS);
   const roll = rnd() * 100;
   let op;
   if (roll < EXPENSE_PCT) op = 'post_expense';
@@ -135,7 +170,8 @@ export function iteration({ token, trips, rnd, repeats, windowS, pause, keyPrefi
       http.post(`${url}/transfers`, JSON.stringify(body), params);
     }
   }
-  if (pause) sleep(PAUSE_MIN_S + rnd() * (PAUSE_MAX_S - PAUSE_MIN_S));
+  markPhase(repeats, windowS);
+  if (pause) pauseFor(PAUSE_MIN_S + rnd() * (PAUSE_MAX_S - PAUSE_MIN_S), repeats, windowS);
 }
 
 /** Підсумок без `setup_data` (там токени) — у файл, який оркестратор забирає `docker cp`. */

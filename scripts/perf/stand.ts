@@ -470,7 +470,7 @@ export interface K6Run {
   readonly files?: readonly string[];
   /** Тека сирих результатів: `k6.log`, `summary.json`. */
   readonly outDir: string;
-  /** Кожен рядок виводу k6 наживо (напр. `PERF_T0 <epoch мс>`). */
+  /** Кожен рядок виводу k6 наживо (напр. `PERF_PHASE measure <epoch мс>`). */
   readonly onLine?: (line: string) => void;
 }
 
@@ -524,10 +524,20 @@ export async function runK6(run: K6Run): Promise<K6Result> {
   return { code, summary: copied.code === 0 ? summary : undefined };
 }
 
-/** `PERF_T0 <epoch мс>` з логу k6 — старт сценарію; вікно виміру починається через 30 с. */
-export function perfT0(line: string): number | undefined {
-  const match = /PERF_T0 (\d+)/.exec(line);
-  return match?.[1] === undefined ? undefined : Number(match[1]);
+export interface PhaseMark {
+  /** `measure` — початок вікна виміру, `end` — кінець сценарію. */
+  readonly phase: 'measure' | 'end';
+  readonly epochMs: number;
+}
+
+/**
+ * `PERF_PHASE <measure|end> <epoch мс>` з логу k6 (`k6/lib.js`, `markPhase`) — межі вікна
+ * виміру за годинником виконавця k6, тим самим, що й теги `phase` (розд. 6).
+ */
+export function perfPhase(line: string): PhaseMark | undefined {
+  const match = /PERF_PHASE (measure|end) (\d+)/.exec(line);
+  if (match?.[1] === undefined || match[2] === undefined) return undefined;
+  return { phase: match[1] === 'measure' ? 'measure' : 'end', epochMs: Number(match[2]) };
 }
 
 /** SIGTERM застосунку (`docker stop`) з очікуванням виходу; повертає код виходу процесу. */

@@ -261,16 +261,31 @@ function percentile(values: readonly number[], p: number): number {
 }
 
 /**
- * Вікно `[t0Ms, t1Ms)` (epoch мс) на шкалі `.cpuprofile`: зсув «epoch мкс − монотонні мкс» —
- * медіана по рядах probe, бо `monoUs` і мітки профілю — той самий монотонний годинник.
+ * Epoch мс → монотонні мкс (шкала `.cpuprofile`, як `monoUs`). Зсув між годинниками не сталий:
+ * у VM Docker Desktop синхронізація часу кроками відсуває epoch назад (~0,5 с кожні ~5 с, П8),
+ * тож межа переводиться лінійною інтерполяцією між сусідніми рядами probe, а поза рядами — за
+ * зсувом крайнього ряду.
  */
+function monoAt(samples: readonly ProbeSample[], epochMs: number): number {
+  const rows = [...samples].sort((a, b) => a.monoUs - b.monoUs);
+  const at = rows.findIndex((s) => s.tMs >= epochMs);
+  const next = rows[at];
+  const prev = rows[at - 1];
+  if (next !== undefined && prev !== undefined && next.tMs > prev.tMs) {
+    const share = (epochMs - prev.tMs) / (next.tMs - prev.tMs);
+    return prev.monoUs + share * (next.monoUs - prev.monoUs);
+  }
+  const edge = next ?? rows.at(-1);
+  return edge === undefined ? NaN : edge.monoUs + (epochMs - edge.tMs) * 1000;
+}
+
+/** Вікно `[t0Ms, t1Ms)` (epoch мс) на шкалі `.cpuprofile` за рядами probe (`monoAt`). */
 export function profileRange(
   samples: readonly ProbeSample[],
   t0Ms: number,
   t1Ms: number,
 ): ProfileRange {
-  const offsetUs = median(samples.map((s) => s.tMs * 1000 - s.monoUs));
-  return { fromUs: t0Ms * 1000 - offsetUs, toUs: t1Ms * 1000 - offsetUs };
+  return { fromUs: monoAt(samples, t0Ms), toUs: monoAt(samples, t1Ms) };
 }
 
 export interface ProbeSummary {
@@ -466,8 +481,12 @@ export interface ProfileReportInput {
   readonly scenario: 'typical' | 'stress';
   /** Відповідь `GET /version` застосунку — SHA коміту образу. */
   readonly version: string;
-  /** Вікно виміру, epoch мс: `PERF_T0` з логу k6 і кінець повтору. */
-  readonly window: { readonly t0Ms: number; readonly t1Ms: number };
+  /**
+   * Вікно виміру: мітки `PERF_PHASE measure` і `PERF_PHASE end` з логу k6 (epoch мс) і його
+   * тривалість за монотонним годинником (`profileRange`) — шкала виконавця k6: різниця epoch
+   * у VM Docker Desktop коротша через кроки синхронізації часу (П8).
+   */
+  readonly window: { readonly t0Ms: number; readonly t1Ms: number; readonly seconds: number };
   /** k6 за вікно (`phase:measure`): запити й `http_req_duration`. */
   readonly k6: { readonly requests: number; readonly avgMs: number; readonly p95Ms: number };
   readonly cpu: CpuSummary;
@@ -505,7 +524,7 @@ function table(align: string, rows: readonly (readonly string[])[]): string[] {
 export function renderProfileReport(input: ProfileReportInput): string {
   const { series, scenario, window, k6, cpu, sql, probe } = input;
   const perRequest = (ms: number) => fixed(ms / k6.requests, 3);
-  const seconds = (window.t1Ms - window.t0Ms) / 1000;
+  const { seconds } = window;
   const lines: string[] = [
     `# Відтворити: npm run profile -- ${series} ${scenario}`,
     `# /version: ${input.version}`,
@@ -594,6 +613,11 @@ export function renderProfileReport(input: ProfileReportInput): string {
         'скинуто — їх час за вікно неповний.',
     );
   }
+  lines.push(
+    'Примітка: COMMIT майже не потрапляє в pg_stat_statements — postgres.js шле його як ' +
+      'іменований prepared statement без queryId, тож час COMMIT (скидання WAL) лишається в ' +
+      '«очікуванні (залишок)», а не в порту «транзакція».',
+  );
 
   const cpuPerRequest = probe.cpuMs / k6.requests;
   lines.push(
