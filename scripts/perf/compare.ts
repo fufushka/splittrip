@@ -5,7 +5,9 @@
  * `coverage/perf/<серія>-<сценарій>/summary.json`; SHA серій — `# /version` звітів
  * `load-<серія>-<сценарій>.txt`. Вердикт крит. 13 — для сценарію з найгіршою медіаною p95
  * «до»: `max(p95 повторів після) < min(p95 повторів до)` (діапазони не перетинаються, 007,
- * п. 26) і метрика боттлнеку проти цілі spec-fix-01 (`SPEC_FIX_01`).
+ * п. 26) і метрика боттлнеку проти цілі spec-fix-01, п. 7 (`SPEC_FIX_01`): рядків SQL на запит
+ * у профілі стресу «після» ≤ 8 400 (`profile-<серія>-stress.txt`) і тест-захист — код 0 у
+ * `guard.txt` (крит. 11).
  *
  * Читаються лише теки `<серія>-<сценарій>`, тож демо C18 (`-cpus*`, 016, п. 44) і профіль
  * (`*-profile`) не потрапляють у порівняння. Код: 0 — крит. 13 виконано; 1 — не виконано;
@@ -48,14 +50,20 @@ function readReport(name: string, hint: string): string {
 
 // ---------------------------------------------------------------- метрика боттлнеку
 
-/** Читає звіт `reports/<name>` (`guard.txt`, `profile-<серія>-<сценарій>.txt`); немає — код 2. */
-type ReportReader = (name: string) => string;
+/** Звіт `reports/<name>` (`guard.txt`, `profile-<серія>-stress.txt`); немає — код 2 з `hint`. */
+type ReportReader = (name: string, hint: string) => string;
+
+/** Умова цілі поза числом «до → після»: рядок звіту й чи виконано. */
+interface Condition {
+  readonly line: string;
+  readonly ok: boolean;
+}
 
 /**
  * Метрика боттлнеку крит. 13 «до → після» проти цілі. Яка метрика й ціль — вирішує
- * spec-fix-01 (модуль, контракт, метрика); джерела — `reports/guard.txt` і/або
+ * spec-fix-01 (модуль, контракт, метрика); джерела — `reports/guard.txt` і
  * `reports/profile-<серія>-<сценарій>.txt` (формат — `renderProfileReport` у
- * `profile-report.ts`). Помилка в `read` — збій інструмента, код 2.
+ * `profile-report.ts`). Помилка в `read` чи `conditions` — збій інструмента, код 2.
  */
 interface BottleneckMetric {
   /** Назва з одиницею, як у spec-fix-01. */
@@ -66,42 +74,91 @@ interface BottleneckMetric {
   readonly source: string;
   readonly read: (series: Series, report: ReportReader) => number;
   readonly met: (before: number, after: number) => boolean;
+  /** Решта умов цілі з інших звітів. */
+  readonly conditions: (report: ReportReader) => readonly Condition[];
 }
 
-/** spec-fix-01 ще не написано (його пише оркестратор після серії «до»): метрики й цілі немає. */
-const SPEC_FIX_01: BottleneckMetric | undefined = undefined;
+/** Таблиця профілю, де лишається весь SQL — і в «після» (spec-fix-01, п. 7; 009, п. 30). */
+const SQL_TABLE = 'SQL storage за портами';
+/** spec-fix-01, п. 7: 16 806 → ≤ 8 400 рядків на запит (022). */
+const ROWS_TARGET = 8400;
+
+/**
+ * «на запит» після «рядків» у рядку «разом» таблиці `SQL_TABLE` звіту профілю: клітинки
+ * розділено щонайменше двома пробілами (`table` у `profile-report.ts`), колонку знаходить
+ * рядок заголовка. Немає таблиці, колонки чи рядка — код 2.
+ */
+function sqlRowsPerRequest(text: string, file: string): number {
+  const where = `${REPORTS}/${file}, «${SQL_TABLE}»`;
+  const lines = text.split(/\r?\n/);
+  const at = lines.findIndex((line) => line.startsWith(SQL_TABLE));
+  if (at < 0) throw new CompareError(`${REPORTS}/${file}: немає таблиці «${SQL_TABLE}»`);
+  const cells = (line: string): string[] => line.trim().split(/\s{2,}/);
+  const titles = cells(lines[at + 1] ?? '');
+  const column = titles.indexOf('рядків') + 1;
+  if (column === 0 || titles[column] !== 'на запит') {
+    throw new CompareError(`${where}: немає колонки «на запит» після «рядків»`);
+  }
+  const end = lines.findIndex((line, i) => i > at && line.trim() === '');
+  const rows = lines.slice(at + 2, end < 0 ? undefined : end).map(cells);
+  const value = rows.find((row) => row[0] === 'разом')?.[column];
+  if (value === undefined) throw new CompareError(`${where}: немає рядка «разом»`);
+  return Number(value);
+}
+
+/** Код виходу з `# Код виходу:` звіту `guard.txt` (`npm run perf:guard`). */
+function guardCondition(report: ReportReader): Condition {
+  const file = 'guard.txt';
+  const code = header(report(file, 'спершу npm run perf:guard -- <sha-до>'), file, 'Код виходу');
+  if (!/^[0-2]$/.test(code)) {
+    throw new CompareError(`${REPORTS}/${file}: «# Код виходу: ${code}» — не 0, 1 чи 2`);
+  }
+  const ok = code === '0';
+  return {
+    line:
+      `  тест-захист (крит. 11; spec-fix-01, п. 6): reports/${file} — код виходу ${code} ` +
+      `(0 — «до» червоний на assert, HEAD зелений): ${ok ? 'виконано' : 'НЕ ВИКОНАНО'}`,
+    ok,
+  };
+}
+
+const SPEC_FIX_01: BottleneckMetric = {
+  name: 'рядків SQL на запит у профілі стресу',
+  target: `після ≤ ${String(ROWS_TARGET)} (п. 7; «до» — 16 807,8)`,
+  source:
+    'reports/profile-before-stress.txt, reports/profile-after-stress.txt — ' +
+    `«${SQL_TABLE}», рядок «разом», колонка «на запит» після «рядків»`,
+  read: (series, report) => {
+    const file = `profile-${series}-stress.txt`;
+    return sqlRowsPerRequest(report(file, `спершу npm run profile -- ${series} stress`), file);
+  },
+  met: (_before, after) => after <= ROWS_TARGET,
+  conditions: (report) => [guardCondition(report)],
+};
 
 interface Verdict {
   readonly lines: readonly string[];
-  /** `undefined` — ціль не задано, на код виходу не впливає. */
-  readonly ok: boolean | undefined;
+  readonly ok: boolean;
 }
 
-function bottleneck(metric: BottleneckMetric | undefined): Verdict {
+function bottleneck(metric: BottleneckMetric): Verdict {
   const title = 'Метрика боттлнеку «до → після» (крит. 13)';
-  if (metric === undefined) {
-    return {
-      lines: [
-        `${title}: ціль — spec-fix-01, ще не задано; на код виходу не впливає.`,
-        '  Джерела після spec-fix-01: reports/guard.txt і/або reports/profile-<серія>-<сценарій>.txt.',
-      ],
-      ok: undefined,
-    };
-  }
-  const report: ReportReader = (name) => readReport(name, 'спершу відповідна команда серії');
+  const report: ReportReader = readReport;
   const before = metric.read('before', report);
   const after = metric.read('after', report);
   if (!Number.isFinite(before) || !Number.isFinite(after)) {
     throw new CompareError(`метрика «${metric.name}»: не число (${metric.source})`);
   }
-  const ok = metric.met(before, after);
+  const met = metric.met(before, after);
+  const conditions = metric.conditions(report);
   return {
     lines: [
       `${title}: ${metric.name} — ${fmt(before, 2)} → ${fmt(after, 2)}`,
-      `  ціль (spec-fix-01): ${metric.target} — ${ok ? 'виконано' : 'НЕ ВИКОНАНО'}`,
+      `  ціль (spec-fix-01): ${metric.target} — ${met ? 'виконано' : 'НЕ ВИКОНАНО'}`,
       `  джерело: ${metric.source}`,
+      ...conditions.map((condition) => condition.line),
     ],
-    ok,
+    ok: met && conditions.every((condition) => condition.ok),
   };
 }
 
@@ -241,13 +298,12 @@ function p95Verdict(pairs: readonly Pair[]): Verdict {
   };
 }
 
-function compare(metric: BottleneckMetric | undefined): number {
+function compare(metric: BottleneckMetric): number {
   const pairs = readPairs();
   const latency = p95Verdict(pairs);
   const neck = bottleneck(metric);
-  const ok = latency.ok === true && neck.ok !== false;
+  const ok = latency.ok && neck.ok;
   const code = ok ? 0 : 1;
-  const scope = neck.ok === undefined ? 'лише p95' : 'p95 і метрика боттлнеку';
   const lines = [
     '# Відтворити: npm run perf:compare',
     `# SHA «до»: ${sha(pairs, 'before')}`,
@@ -263,7 +319,7 @@ function compare(metric: BottleneckMetric | undefined): number {
     '',
     ...neck.lines,
     '',
-    `Вердикт крит. 13 (${scope}): ${ok ? 'виконано' : 'НЕ ВИКОНАНО'}`,
+    `Вердикт крит. 13 (p95 і метрика боттлнеку): ${ok ? 'виконано' : 'НЕ ВИКОНАНО'}`,
   );
   const text = `${lines.join('\n')}\n`;
   mkdirSync(join(ROOT, REPORTS), { recursive: true });
