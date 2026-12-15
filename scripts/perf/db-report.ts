@@ -262,7 +262,7 @@ function source(query: string): string {
   if (UTILITY.test(query) || /\bset_config\(/.test(query)) return 'storage/postgres/client.ts';
   if (/\bidempotency_keys\b/.test(query)) return 'storage/postgres/idempotency.ts';
   if (/\b(trips|participants|expenses|expense_shares|transfers)\b/.test(query)) {
-    return 'storage/postgres/trips.ts';
+    return 'packages/trip-store/src/store.ts';
   }
   return 'невідомо';
 }
@@ -539,7 +539,8 @@ async function main(series: 'before' | 'after'): Promise<number> {
     '  COMMIT, тож на ROLLBACK їх у плані немає; невідкладені видно рядками «Trigger for',
     '  constraint».',
     '- Джерело SQL — за текстом запиту: set_config, BEGIN, COMMIT — client.ts (transaction());',
-    '  idempotency_keys — idempotency.ts; решта — trips.ts (src/modules/storage/postgres/).',
+    '  idempotency_keys — idempotency.ts (src/modules/storage/postgres/); решта — пакет',
+    '  @splittrip/trip-store (packages/trip-store/src/store.ts).',
     '',
     `## Таблиці (${PERF_DB} після скидання, до операцій)`,
     '',

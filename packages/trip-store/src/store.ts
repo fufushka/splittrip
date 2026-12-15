@@ -1,9 +1,10 @@
 /**
  * `TripStore` на Postgres (contract.md лаби 2, розд. 2; ADR-0018, ADR-0034). Агрегат — 4 запити
  * за `trip_id` незалежно від розміру (без N+1); зміна — одна транзакція з `FOR UPDATE`,
- * збереження різниці пакетними запитами на таблицю, не рядок за рядком. SQL — текст із `$N`,
- * той самий, що збирав тегований шаблон postgres.js; транзакції, таймаути, ретраї й помилки
- * БД — реалізація порту `db` у застосунку.
+ * збереження різниці пакетними запитами на таблицю, не рядок за рядком. Запис витрати чи
+ * переказу й баланси — без повного агрегату: шапка, учасники й 4 суми на учасника (ADR-0035).
+ * SQL — текст із `$N`, той самий, що збирав тегований шаблон postgres.js; транзакції,
+ * таймаути, ретраї й помилки БД — реалізація порту `db` у застосунку.
  */
 import type {
   Expense,
@@ -14,9 +15,11 @@ import type {
   Transfer,
   Trip,
   TripHeader,
+  TripState,
   TripStatus,
   TripStore,
   TripStoreDeps,
+  TripTotals,
 } from './model.ts';
 
 interface TripRow {
@@ -46,6 +49,17 @@ interface TransferRow {
   amount: string;
 }
 
+/** Суми — `numeric` (`sum(bigint)`), тож рядком; `0` — учасник без записів. */
+interface ParticipantTotalsRow {
+  id: string;
+  name: string;
+  position: number;
+  paid: string;
+  shares: string;
+  transfers_from: string;
+  transfers_to: string;
+}
+
 // Тексти — з пробілами й переносами, як їх збирав тегований шаблон (`$N` замість `${…}`).
 const SELECT_TRIP = 'select * from trips where id = $1';
 const SELECT_TRIP_FOR_UPDATE = 'select * from trips where id = $1 for update';
@@ -61,6 +75,31 @@ const SELECT_EXPENSE_SHARES = `
        order by e.id, p.position`;
 const SELECT_TRANSFERS = `
       select id, from_id, to_id, amount from transfers where trip_id = $1 order by id`;
+/**
+ * 4 суми на учасника (ADR-0035): кожна таблиця — один прохід за `trip_id` з `GROUP BY`,
+ * рядків у застосунок — стільки, скільки учасників.
+ */
+const SELECT_PARTICIPANT_TOTALS = `
+      select p.id, p.name, p.position,
+             coalesce(e.paid, 0) as paid,
+             coalesce(s.shares, 0) as shares,
+             coalesce(f.amount, 0) as transfers_from,
+             coalesce(t.amount, 0) as transfers_to
+        from participants p
+        left join (select payer_id, sum(amount) as paid
+                     from expenses where trip_id = $1 group by payer_id) e
+               on e.payer_id = p.id
+        left join (select participant_id, sum(amount) as shares
+                     from expense_shares where trip_id = $1 group by participant_id) s
+               on s.participant_id = p.id
+        left join (select from_id, sum(amount) as amount
+                     from transfers where trip_id = $1 group by from_id) f
+               on f.from_id = p.id
+        left join (select to_id, sum(amount) as amount
+                     from transfers where trip_id = $1 group by to_id) t
+               on t.to_id = p.id
+       where p.trip_id = $1
+       order by p.position`;
 const UPDATE_TRIP = `update trips set name = $1, status = $2,
                      closed_at = $3 where id = $4`;
 const UPDATE_EXPENSE = `update expenses set payer_id = $1, amount = $2,
@@ -175,6 +214,107 @@ async function load(query: Query, id: string, lock: boolean): Promise<Trip | nul
   };
 }
 
+/** Шапка під `FOR UPDATE` і учасники — стан для `decide` без витрат і переказів (ADR-0035). */
+async function loadState(query: Query, id: string): Promise<TripState | null> {
+  const [row] = await query<TripRow>(SELECT_TRIP_FOR_UPDATE, [id]);
+  if (row === undefined) return null;
+  const participants = await query<Participant>(SELECT_PARTICIPANTS, [id]);
+  return {
+    ...header(row),
+    participants: participants.map((p) => ({ id: p.id, name: p.name, position: p.position })),
+  };
+}
+
+/** Шапка, учасники й 4 суми на учасника — 2 запити незалежно від розміру (ADR-0035). */
+async function loadTotals(query: Query, id: string): Promise<TripTotals | null> {
+  const [row] = await query<TripRow>(SELECT_TRIP, [id]);
+  if (row === undefined) return null;
+  const participants = await query<ParticipantTotalsRow>(SELECT_PARTICIPANT_TOTALS, [id]);
+  return {
+    ...header(row),
+    participants: participants.map((p) => ({
+      id: p.id,
+      name: p.name,
+      position: p.position,
+      paid: money(Number(p.paid)),
+      shares: money(Number(p.shares)),
+      transfersFrom: money(Number(p.transfers_from)),
+      transfersTo: money(Number(p.transfers_to)),
+    })),
+  };
+}
+
+/** Нові витрати без часток — один пакетний `insert`. */
+async function insertExpenses(
+  query: Query,
+  tripId: string,
+  expenses: readonly Expense[],
+): Promise<void> {
+  if (expenses.length === 0) return;
+  const rows = expenses.map((e) => ({
+    id: e.id,
+    trip_id: tripId,
+    payer_id: e.payerId,
+    amount: e.amount,
+    split_mode: e.splitMode,
+    description: e.description,
+  }));
+  await query(
+    ...insertRows('insert into expenses ', rows, [
+      'id',
+      'trip_id',
+      'payer_id',
+      'amount',
+      'split_mode',
+      'description',
+    ]),
+  );
+}
+
+/** Частки витрат — один пакетний `insert`. */
+async function insertShares(
+  query: Query,
+  tripId: string,
+  expenses: readonly Expense[],
+): Promise<void> {
+  const shares = expenses.flatMap((e) =>
+    e.shares.map((s) => ({
+      trip_id: tripId,
+      expense_id: e.id,
+      participant_id: s.participantId,
+      amount: s.amount,
+    })),
+  );
+  if (shares.length === 0) return;
+  await query(
+    ...insertRows('insert into expense_shares ', shares, [
+      'trip_id',
+      'expense_id',
+      'participant_id',
+      'amount',
+    ]),
+  );
+}
+
+/** Нові перекази — один пакетний `insert`. */
+async function insertTransfers(
+  query: Query,
+  tripId: string,
+  transfers: readonly Transfer[],
+): Promise<void> {
+  if (transfers.length === 0) return;
+  const rows = transfers.map((t) => ({
+    id: t.id,
+    trip_id: tripId,
+    from_id: t.fromId,
+    to_id: t.toId,
+    amount: t.amount,
+  }));
+  await query(
+    ...insertRows('insert into transfers ', rows, ['id', 'trip_id', 'from_id', 'to_id', 'amount']),
+  );
+}
+
 function byId<T extends { readonly id: string }>(items: readonly T[]): Map<string, T> {
   return new Map(items.map((item) => [item.id, item]));
 }
@@ -236,66 +376,34 @@ async function saveChanges(query: Query, before: Trip, after: Trip): Promise<voi
   for (const e of changedExpenses) {
     await query(UPDATE_EXPENSE, [e.payerId, e.amount, e.splitMode, e.description, e.id]);
   }
-  if (newExpenses.length > 0) {
-    const rows = newExpenses.map((e) => ({
-      id: e.id,
-      trip_id: tripId,
-      payer_id: e.payerId,
-      amount: e.amount,
-      split_mode: e.splitMode,
-      description: e.description,
-    }));
-    await query(
-      ...insertRows('insert into expenses ', rows, [
-        'id',
-        'trip_id',
-        'payer_id',
-        'amount',
-        'split_mode',
-        'description',
-      ]),
-    );
-  }
-  const shares = [...changedExpenses, ...newExpenses].flatMap((e) =>
-    e.shares.map((s) => ({
-      trip_id: tripId,
-      expense_id: e.id,
-      participant_id: s.participantId,
-      amount: s.amount,
-    })),
-  );
-  if (shares.length > 0) {
-    await query(
-      ...insertRows('insert into expense_shares ', shares, [
-        'trip_id',
-        'expense_id',
-        'participant_id',
-        'amount',
-      ]),
-    );
-  }
-  const newTransfers = added(before.transfers, after.transfers);
-  if (newTransfers.length > 0) {
-    const rows = newTransfers.map((t) => ({
-      id: t.id,
-      trip_id: tripId,
-      from_id: t.fromId,
-      to_id: t.toId,
-      amount: t.amount,
-    }));
-    await query(
-      ...insertRows('insert into transfers ', rows, [
-        'id',
-        'trip_id',
-        'from_id',
-        'to_id',
-        'amount',
-      ]),
-    );
-  }
+  await insertExpenses(query, tripId, newExpenses);
+  await insertShares(query, tripId, [...changedExpenses, ...newExpenses]);
+  await insertTransfers(query, tripId, added(before.transfers, after.transfers));
 }
 
 export function createTripStore({ db, log, currentUser }: TripStoreDeps): TripStore {
+  /**
+   * Запис без повного агрегату (ADR-0035): `FOR UPDATE` рядка `trips`, учасники, `decide`,
+   * вставка лише результату. `decide` під ретраєм виконується знову на свіжому стані.
+   */
+  async function add<T>(
+    tripId: string,
+    op: string,
+    decide: (state: TripState | null) => T,
+    insert: (query: Query, created: T) => Promise<void>,
+  ): Promise<T> {
+    const created = await db.transaction(async (query) => {
+      const state = await loadState(query, tripId);
+      const result = decide(state);
+      if (state === null)
+        throw new Error(`Інваріант: decide повернула запис для відсутньої поїздки ${tripId}`);
+      await insert(query, result);
+      return result;
+    });
+    log.debug({ tripId }, `storage(postgres): ${op}`);
+    return created;
+  }
+
   return {
     async create(trip) {
       await db.transaction(async (query) => {
@@ -359,6 +467,28 @@ export function createTripStore({ db, log, currentUser }: TripStoreDeps): TripSt
         await query(DELETE_TRIP, [id]);
       });
       log.debug({ tripId: id }, 'storage(postgres): delete');
+    },
+
+    addExpense(tripId, decide) {
+      return add(tripId, 'addExpense', decide, async (query, expense) => {
+        await insertExpenses(query, tripId, [expense]);
+        await insertShares(query, tripId, [expense]);
+      });
+    },
+
+    addTransfer(tripId, decide) {
+      return add(tripId, 'addTransfer', decide, (query, transfer) =>
+        insertTransfers(query, tripId, [transfer]),
+      );
+    },
+
+    findTotals(tripId) {
+      log.debug({ tripId }, 'storage(postgres): findTotals');
+      // Знімок: шапка й суми бачать один і той самий стан, як агрегат у `findById`.
+      return db.transaction(
+        (query) => loadTotals(query, tripId),
+        'isolation level repeatable read read only',
+      );
     },
   };
 }

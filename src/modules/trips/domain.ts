@@ -1,13 +1,23 @@
 /**
  * Чисті операції над агрегатом: стан → новий стан або доменна помилка. Без I/O, часу й
  * випадковості — їх передає сервіс аргументами, тож повтор під час ретраю безпечний
- * (ADR-0018). Інваріанти I1–I6 — architecture.md лаби 1, розд. 4.
+ * (ADR-0018). Запис витрати й переказу — над шапкою й учасниками (`TripState`), баланси —
+ * над сумами сховища (`TripTotals`), без повного агрегату (ADR-0035). Інваріанти I1–I6 —
+ * architecture.md лаби 1, розд. 4.
  */
-import { computeBalances, suggestTransfers } from '../balances/index.ts';
+import { balancesFromTotals, computeBalances, suggestTransfers } from '../balances/index.ts';
 import type { Balance, SuggestedTransfer } from '../balances/index.ts';
 import { type Money, allocateEqually, sum } from '../money/index.ts';
 import { ConflictError, DomainRuleError, NotFoundError } from './errors.ts';
-import type { Expense, ExpenseShare, Participant, Transfer, Trip } from './model.ts';
+import type {
+  Expense,
+  ExpenseShare,
+  Participant,
+  Transfer,
+  Trip,
+  TripState,
+  TripTotals,
+} from './model.ts';
 
 export type SplitInput =
   | { readonly mode: 'equal'; readonly participantIds: readonly string[] }
@@ -29,13 +39,13 @@ export interface TransferInput {
   readonly amount: Money;
 }
 
-function assertOpen(trip: Trip): void {
+function assertOpen(trip: TripState): void {
   if (trip.status === 'closed') {
     throw new ConflictError('trip_closed', 'Закрита поїздка не змінюється (I4)');
   }
 }
 
-function participant(trip: Trip, id: string, role: string): Participant {
+function participant(trip: TripState, id: string, role: string): Participant {
   const found = trip.participants.find((p) => p.id === id);
   if (found === undefined) {
     throw new DomainRuleError('unknown_participant', `${role} ${id} — не учасник поїздки (I3)`);
@@ -70,7 +80,7 @@ export function removeParticipant(trip: Trip, participantId: string): Trip {
   return { ...trip, participants: trip.participants.filter((p) => p.id !== participantId) };
 }
 
-function buildShares(trip: Trip, input: ExpenseInput): ExpenseShare[] {
+function buildShares(trip: TripState, input: ExpenseInput): ExpenseShare[] {
   const { split } = input;
   if (split.mode === 'equal') {
     assertUnique(split.participantIds);
@@ -104,7 +114,7 @@ function buildShares(trip: Trip, input: ExpenseInput): ExpenseShare[] {
     .sort((a, b) => (position.get(a.participantId) ?? 0) - (position.get(b.participantId) ?? 0));
 }
 
-function buildExpense(trip: Trip, id: string, input: ExpenseInput): Expense {
+function buildExpense(trip: TripState, id: string, input: ExpenseInput): Expense {
   participant(trip, input.payerId, 'Платник');
   return {
     id,
@@ -116,9 +126,14 @@ function buildExpense(trip: Trip, id: string, input: ExpenseInput): Expense {
   };
 }
 
+/** Нова витрата відкритої поїздки (ADR-0035): I4, I3, I1, I6, залишок за `position`. */
+export function newExpense(state: TripState, id: string, input: ExpenseInput): Expense {
+  assertOpen(state);
+  return buildExpense(state, id, input);
+}
+
 export function addExpense(trip: Trip, id: string, input: ExpenseInput): Trip {
-  assertOpen(trip);
-  return { ...trip, expenses: [...trip.expenses, buildExpense(trip, id, input)] };
+  return { ...trip, expenses: [...trip.expenses, newExpense(trip, id, input)] };
 }
 
 function assertExpense(trip: Trip, expenseId: string): void {
@@ -140,15 +155,19 @@ export function removeExpense(trip: Trip, expenseId: string): Trip {
   return { ...trip, expenses: trip.expenses.filter((e) => e.id !== expenseId) };
 }
 
-export function addTransfer(trip: Trip, id: string, input: TransferInput): Trip {
-  assertOpen(trip);
+/** Новий переказ відкритої поїздки (ADR-0035): I4, від ≠ кому, I3. */
+export function newTransfer(state: TripState, id: string, input: TransferInput): Transfer {
+  assertOpen(state);
   if (input.fromId === input.toId) {
     throw new DomainRuleError('same_participant', 'Відправник і отримувач — різні учасники');
   }
-  participant(trip, input.fromId, 'Відправник');
-  participant(trip, input.toId, 'Отримувач');
-  const transfer: Transfer = { id, fromId: input.fromId, toId: input.toId, amount: input.amount };
-  return { ...trip, transfers: [...trip.transfers, transfer] };
+  participant(state, input.fromId, 'Відправник');
+  participant(state, input.toId, 'Отримувач');
+  return { id, fromId: input.fromId, toId: input.toId, amount: input.amount };
+}
+
+export function addTransfer(trip: Trip, id: string, input: TransferInput): Trip {
+  return { ...trip, transfers: [...trip.transfers, newTransfer(trip, id, input)] };
 }
 
 export function removeTransfer(trip: Trip, transferId: string): Trip {
@@ -167,8 +186,23 @@ export function balancesOf(trip: Trip): Balance[] {
   );
 }
 
-export function settlementsOf(trip: Trip): SuggestedTransfer[] {
-  return suggestTransfers(balancesOf(trip));
+/** Баланси із сум сховища (ADR-0035): учасники за `position`, формула — `balances`. */
+export function balancesOfTotals(trip: TripTotals): Balance[] {
+  return balancesFromTotals(
+    [...trip.participants]
+      .sort((a, b) => a.position - b.position)
+      .map((p) => ({
+        participantId: p.id,
+        paid: p.paid,
+        shares: p.shares,
+        transfersFrom: p.transfersFrom,
+        transfersTo: p.transfersTo,
+      })),
+  );
+}
+
+export function settlementsOfTotals(trip: TripTotals): SuggestedTransfer[] {
+  return suggestTransfers(balancesOfTotals(trip));
 }
 
 export function closeTrip(trip: Trip, now: Date): Trip {

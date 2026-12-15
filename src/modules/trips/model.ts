@@ -1,5 +1,6 @@
 /**
- * Модель агрегату поїздки (architecture.md лаби 1, розд. 4) і порт сховища (ADR-0018).
+ * Модель агрегату поїздки (architecture.md лаби 1, розд. 4) і порт сховища (ADR-0018,
+ * ADR-0035).
  */
 import type { Money } from '../money/index.ts';
 
@@ -46,8 +47,29 @@ export interface TripHeader {
   readonly createdAt: Date;
 }
 
-export interface Trip extends TripHeader {
+/** Шапка й учасники — усе, що потрібно правилам запису витрати чи переказу (ADR-0035). */
+export interface TripState extends TripHeader {
   readonly participants: readonly Participant[];
+}
+
+/** Учасник із сумами по всіх витратах і переказах поїздки — вхід балансу (ADR-0035). */
+export interface ParticipantWithTotals extends Participant {
+  /** Σ сум витрат, де учасник — платник. */
+  readonly paid: Money;
+  /** Σ його часток у витратах. */
+  readonly shares: Money;
+  /** Σ переказів від нього. */
+  readonly transfersFrom: Money;
+  /** Σ переказів йому. */
+  readonly transfersTo: Money;
+}
+
+/** Шапка, учасники й 4 суми на учасника — для балансів і розрахунку (ADR-0035). */
+export interface TripTotals extends TripState {
+  readonly participants: readonly ParticipantWithTotals[];
+}
+
+export interface Trip extends TripState {
   readonly expenses: readonly Expense[];
   readonly transfers: readonly Transfer[];
 }
@@ -73,4 +95,19 @@ export interface TripRepository {
    */
   update(id: string, mutate: (trip: Trip | null) => Trip): Promise<Trip>;
   delete(id: string): Promise<void>;
+  /**
+   * Запис витрати без повного агрегату (ADR-0035). Одна транзакція: `FOR UPDATE` рядка
+   * `trips`, завантаження лише шапки й учасників, `decide`, вставка лише нової витрати з
+   * частками. `decide` — чиста функція: під час ретраю виконується повторно на свіжому стані
+   * (ADR-0018). `null` — поїздки немає. Повертає витрату, яку дала `decide`.
+   */
+  addExpense(tripId: string, decide: (state: TripState | null) => Expense): Promise<Expense>;
+  /** Запис переказу без повного агрегату — як `addExpense`, вставка лише переказу (ADR-0035). */
+  addTransfer(tripId: string, decide: (state: TripState | null) => Transfer): Promise<Transfer>;
+  /**
+   * Шапка, учасники й 4 суми на учасника — у знімку, без блокування (ADR-0035). Кількість
+   * рядків від сховища залежить лише від кількості учасників (spec-fix-01 лаби 5, п. 5).
+   * `null` — поїздки немає.
+   */
+  findTotals(tripId: string): Promise<TripTotals | null>;
 }

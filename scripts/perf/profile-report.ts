@@ -431,7 +431,8 @@ export const PORT_LABELS: Readonly<Record<StoragePort, string>> = {
 /**
  * Порт за текстом (нормалізованим `pg_stat_statements`), з `src/modules/storage/postgres/`:
  * `client.ts` — `begin`/`commit`/`rollback` транзакції й `set_config` таймаутів;
- * `idempotency.ts` — `idempotency_keys`; `trips.ts` — таблиці агрегату поїздки.
+ * `idempotency.ts` — `idempotency_keys`; таблиці агрегату поїздки — пакет
+ * `@splittrip/trip-store` (`packages/trip-store/src/store.ts`).
  */
 export function classifyStatement(query: string): StoragePort {
   const text = query.replace(/\s+/g, ' ').trim().toLowerCase();

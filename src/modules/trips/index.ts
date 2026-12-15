@@ -6,13 +6,16 @@ export type {
   Expense,
   ExpenseShare,
   Participant,
+  ParticipantWithTotals,
   SplitMode,
   Transfer,
   Trip,
   TripHeader,
   TripPage,
   TripRepository,
+  TripState,
   TripStatus,
+  TripTotals,
 } from './model.ts';
 export type { ExpenseInput, SplitInput, TransferInput } from './domain.ts';
 export {

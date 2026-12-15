@@ -10,13 +10,16 @@ export type {
   Logger,
   Money,
   Participant,
+  ParticipantWithTotals,
   SplitMode,
   Transfer,
   Trip,
   TripHeader,
   TripPage,
+  TripState,
   TripStatus,
   TripStore,
   TripStoreDeps,
+  TripTotals,
 } from './model.ts';
 export { createTripStore } from './store.ts';
