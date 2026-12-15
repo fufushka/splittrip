@@ -1,6 +1,6 @@
 # Стандарт: перелік перевірок
 
-Версія: 0.7 · Статус: прийнято
+Версія: 0.8 · Статус: запропоновано
 
 Інструменти для кожної перевірки обираються в ADR після вибору стеку; тут зафіксовано,
 **що** перевіряється, **коли** і **що блокується**. Точка запуску — `npm run …` (ADR-0014).
@@ -24,11 +24,11 @@ C12, C14, C18 і C19 теж потребують Docker, але запускаю
 | C12 | API на БД | Той самий набір на `STORAGE=postgres` в окремій базі `run_<id>` (потрібен Docker) | `npm run test:api:db` | вручну, перед здачею | — (звіт) |
 | C13 | Покриття | Гілки ≥ 90% на кожному з `money`, `balances`, `trips/domain`, `trips/service`, `idempotency` і 100% на `balances` (за `BRF`/`BRH` вбудованого покриття Node, ADR-0023) на unit + API на `memory`; модуль, винесений у `packages/*`, лишається в переліку під своєю назвою, шляхи — у конфігу | `npm run coverage` | pre-push, `npm run check`, CI `test` | пуш, мердж |
 | C14 | Повний прогін | Docker → Supabase → `run_<id>` → unit → інтеграційні → E2E → пороги C13 на unit + інтеграційних; база й застосунок прибираються й після падіння (ADR-0024; потрібен Docker, у CI — Supabase у Docker на раннері) | `npm test` (звіт: `npm test -- --report`) | CI `test` | мердж |
-| C15 | Мутації | Stryker на `money`, `balances`, `trips/domain`, `trips/service` проти unit + API на `memory`; `break` 100% на `balances` (ADR-0022); винесений модуль — як у C13 | `npm run mutation -- before\|after` | вручну, перед здачею | — (звіти) |
+| C15 | Мутації | Stryker на `money`, `balances`, `trips/domain`, `trips/service` проти unit + API на `memory`; `break` 100% на `balances` (ADR-0022); винесений модуль — як у C13 | `npm run mutation -- before\|after\|before2\|after2` | вручну, перед здачею | — (звіти) |
 | C16 | Образ | `docker build` образу з `APP_VERSION` = SHA коміту; контейнер на `STORAGE=memory` (застосунок з умовою `@splittrip/dist`, ADR-0033) віддає `GET /health` 200 і `GET /version` = SHA ([architecture.md](../docs/specs/lab4-ci-cd/architecture.md) лаби 4, розд. 5.1; потрібен Docker) | CI job `image` | CI `image` | мердж |
 | C17 | Міграції | squawk без порушень на міграціях структури з `0004`, `db/data` і `db/indexes` ([migrations.md](migrations.md)); squawk не запустився чи немає `db/migrations` → «не вдалося перевірити» | `npm run lint:migrations` | pre-commit, `npm run check`, CI `migrations` | коміт, мердж |
-| C18 | Навантаження | Сценарій лаби 5 (типовий, стрес, стейдж) на образі з SHA коміту: прогрів 30 с + 5 × 60 с; p50/p95/p99 і помилки кожного повтору, медіана й min–max; `/version` = SHA; SLO типового (p95 ≤ 200 мс, p99 ≤ 500 мс, помилок < 1%) порушено → код 1; збій інструмента чи брудне дерево → код 2 ([architecture.md](../docs/specs/lab5-perf-audit/architecture.md) лаби 5, розд. 5; ADR-0030) | `npm run load -- before\|after [typical\|stress\|staging]` | вручну, на серіях «до» і «після» | — (звіти `load-*`) |
-| C19 | Профіль | Той самий образ із `--cpu-prof`: топ функцій, мс на запит і частка кожного модуля (CPU + SQL з `pg_stat_statements`), ELU, затримка event loop, пік RSS і `heapUsed`, `/version`; `.cpuprofile` не в репо (розд. 6; ADR-0031) | `npm run profile -- before\|after [typical\|stress]` | вручну, на серіях «до» і «після» | — (звіти `profile-*`) |
+| C18 | Навантаження | Сценарій лаби 5 (типовий, стрес, стейдж) на образі з SHA коміту: прогрів 30 с + 5 × 60 с (стейдж — прогрів 30 с + одне вікно 120 с); p50/p95/p99 і помилки кожного повтору, медіана й min–max; `/version` = SHA; SLO типового (p95 ≤ 200 мс, p99 ≤ 500 мс, помилок < 1%) порушено → код 1; збій інструмента чи брудне дерево → код 2 ([architecture.md](../docs/specs/lab5-perf-audit/architecture.md) лаби 5, розд. 5; ADR-0030) | `npm run load -- before\|after\|before2\|after2 [typical\|stress\|staging]` | вручну, на серіях «до» і «після» | — (звіти `load-*`) |
+| C19 | Профіль | Той самий образ із `--cpu-prof`: топ функцій, мс на запит і частка кожного модуля (CPU + SQL з `pg_stat_statements`), ELU, затримка event loop, пік RSS і `heapUsed`, `/version`; `.cpuprofile` не в репо (розд. 6; ADR-0031) | `npm run profile -- before\|after typical\|stress` | вручну, на серіях «до» і «після» | — (звіти `profile-*`) |
 
 ## Загальні цілі
 
@@ -85,3 +85,8 @@ C12, C14, C18 і C19 теж потребують Docker, але запускаю
   `@splittrip/dist`; нові C18 «Навантаження» і C19 «Профіль» (вручну, звіти). Причина:
   spec лаби 5, крит. 1–4, 7, 8, 18 (`ai/lab5/009`, п. 33, 35). ID, назви й формулювання —
   [AI].
+- 0.8 — дві розбіжності 0.7 зі скриптами: C19 — сценарій профілю обов'язковий
+  (`scripts/perf/profile.ts`), C18 — стейдж міряється одним вікном 120 с, а не 5 × 60 с
+  (`scripts/perf/load.ts`); C15 і C18 — серії `before2` / `after2` кроку усунення боттлнеку
+  `get_trip`, серії `before` / `after` і їхні звіти не змінюються. Причина: spec-fix-02 лаби 5,
+  п. 6, 8 (`ai/lab5/039`, `040`).
