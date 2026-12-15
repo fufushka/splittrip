@@ -29,8 +29,9 @@ const rnd = mulberry32(__VU);
 
 export const options = {
   ...scenarioOptions({ vus: VUS, repeats: REPEATS, windowS: WINDOW_S, slo: false }),
-  // ~210 запитів setup на Render Free (0,1 CPU) — довше за типові 60 с.
-  setupTimeout: '10m',
+  // ~210 запитів setup на Render Free: перший прогін «до» — понад 10 хв (~3 с на POST, бо
+  // кожен SQL — дорога Render → БД), тож запас і витрати двох поїздок парами (http.batch).
+  setupTimeout: '25m',
   teardownTimeout: '5m',
 };
 
@@ -68,16 +69,34 @@ export function setup() {
         create(token, `/trips/${trip.id}/participants`, body, `${KEY_PREFIX}t${t}-p${p}`).id,
       );
     }
-    for (let e = 0; e < EXPENSES; e++) {
+    trips.push({ id: trip.id, participantIds });
+  }
+  // Витрати — парами, по одній на поїздку: різні поїздки не чекають одна одну на FOR UPDATE,
+  // тож setup удвічі коротший; дані ті самі, що й послідовно (009, п. 28).
+  for (let e = 0; e < EXPENSES; e++) {
+    const requests = trips.map((trip, t) => {
       const body = {
-        payerId: participantIds[e % PARTICIPANTS],
+        payerId: trip.participantIds[e % PARTICIPANTS],
         amount: 100 + Math.floor(amounts() * 999_901),
         description: 'k6',
-        split: { mode: 'equal', participantIds },
+        split: { mode: 'equal', participantIds: trip.participantIds },
       };
-      create(token, `/trips/${trip.id}/expenses`, body, `${KEY_PREFIX}t${t}-e${e}`);
+      return {
+        method: 'POST',
+        url: `${BASE_URL}/trips/${trip.id}/expenses`,
+        body: JSON.stringify(body),
+        params: {
+          headers: {
+            ...JSON_HEADERS,
+            authorization: `Bearer ${token}`,
+            'idempotency-key': `${KEY_PREFIX}t${t}-e${e}`,
+          },
+        },
+      };
+    });
+    for (const res of http.batch(requests)) {
+      if (res.status !== 201) throw new Error(`POST /trips/:id/expenses: ${res.status}`);
     }
-    trips.push({ id: trip.id, participantIds });
   }
   return { token, trips };
 }
