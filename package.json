@@ -35,7 +35,7 @@
     "pre-commit": "lint-staged && npm run hygiene && npm run lint:migrations",
     "demo": "node scripts/demo-guards.ts",
     "mutation": "node scripts/mutation.ts",
-    "load": "node scripts/perf/load.ts",
+    "load": "node --env-file-if-exists=.env.perf scripts/perf/load.ts",
     "perf:seed": "node scripts/perf/seed.ts",
     "perf:clean": "node scripts/perf/clean.ts",
     "perf:db": "node scripts/perf/db-report.ts",
