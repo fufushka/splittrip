@@ -9,16 +9,32 @@
  * у профілі стресу «після» ≤ 8 400 (`profile-<серія>-stress.txt`) і тест-захист — код 0 у
  * `guard.txt` (крит. 11).
  *
+ * `npm run perf:compare -- 2` — крок усунення `get_trip` (spec-fix-02, п. 4–6) у
+ * `reports/before-after2.txt`: серії `before2` / `after2`, лише стрес. Вердикт — основний
+ * критерій (тест-захист: код 0 у `guard2.txt`) і додатковий (p95 `get_trip` «після» ≤ 0,5 ×
+ * «до» — рядок `get_trip` операцій підсумку k6). Серії мають бути з одного стенда (`# Стенд`
+ * звітів `load-*` однаковий), інакше — код 2.
+ *
  * Читаються лише теки `<серія>-<сценарій>`, тож демо C18 (`-cpus*`, 016, п. 44) і профіль
- * (`*-profile`) не потрапляють у порівняння. Код: 0 — крит. 13 виконано; 1 — не виконано;
+ * (`*-profile`) не потрапляють у порівняння. Код: 0 — критерії виконано; 1 — не виконано;
  * 2 — не вдалося перевірити (немає файлів, різні дані «до» і «після» за `# Дані`, розбір).
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { type Row, fmt, loadStats, median, readSummary, table } from './load-report.ts';
+import {
+  type LoadStats,
+  type Row,
+  fmt,
+  loadStats,
+  median,
+  readSummary,
+  table,
+} from './load-report.ts';
 
-const USAGE = 'Використання: npm run perf:compare';
+const USAGE = 'Використання: npm run perf:compare [-- 2]';
+/** Аргумент і суфікс серій кроку усунення `get_trip` (spec-fix-02 лаби 5, п. 6). */
+const STEP_2 = '2';
 const SERIES = ['before', 'after'] as const;
 type Series = (typeof SERIES)[number];
 const SCENARIOS = ['typical', 'stress'] as const;
@@ -78,6 +94,8 @@ interface BottleneckMetric {
   readonly conditions: (report: ReportReader) => readonly Condition[];
 }
 
+const GUARD_REF = 'крит. 11; spec-fix-01, п. 6';
+
 /** Таблиця профілю, де лишається весь SQL — і в «після» (spec-fix-01, п. 7; 009, п. 30). */
 const SQL_TABLE = 'SQL storage за портами';
 /** spec-fix-01, п. 7: 16 806 → ≤ 8 400 рядків на запит (022). */
@@ -106,17 +124,18 @@ function sqlRowsPerRequest(text: string, file: string): number {
   return Number(value);
 }
 
-/** Код виходу з `# Код виходу:` звіту `guard.txt` (`npm run perf:guard`). */
-function guardCondition(report: ReportReader): Condition {
-  const file = 'guard.txt';
-  const code = header(report(file, 'спершу npm run perf:guard -- <sha-до>'), file, 'Код виходу');
+/** Код виходу з `# Код виходу:` звіту `guard<крок>.txt` (`npm run perf:guard`). */
+function guardCondition(report: ReportReader, step = '', ref = GUARD_REF): Condition {
+  const file = `guard${step}.txt`;
+  const hint = `спершу npm run perf:guard -- <sha-до>${step === '' ? '' : ` ${step}`}`;
+  const code = header(report(file, hint), file, 'Код виходу');
   if (!/^[0-2]$/.test(code)) {
     throw new CompareError(`${REPORTS}/${file}: «# Код виходу: ${code}» — не 0, 1 чи 2`);
   }
   const ok = code === '0';
   return {
     line:
-      `  тест-захист (крит. 11; spec-fix-01, п. 6): reports/${file} — код виходу ${code} ` +
+      `  тест-захист (${ref}): reports/${file} — код виходу ${code} ` +
       `(0 — «до» червоний на assert, HEAD зелений): ${ok ? 'виконано' : 'НЕ ВИКОНАНО'}`,
     ok,
   };
@@ -169,7 +188,11 @@ interface Run {
   readonly version: string;
   /** `count(*)` і контрольна сума з `# Дані`: шаблон і тривалість скидання між серіями різні. */
   readonly data: string;
+  /** `# Стенд` звіту: CPU, Docker, k6, ліміти застосунку, примітка про емуляцію. */
+  readonly stand: string;
   readonly windows: readonly Row[];
+  /** Операції суміші за все вікно виміру — таблиця «Операції» звіту `load-*`. */
+  readonly ops: LoadStats['ops'];
 }
 
 interface Pair {
@@ -186,9 +209,10 @@ function header(text: string, file: string, key: string): string {
   return value;
 }
 
-function readRun(series: Series, scenario: Scenario): Run {
-  const name = `${series}-${scenario}`;
-  const hint = `спершу npm run load -- ${series} ${scenario}`;
+/** `step` — суфікс серії: `''` або `'2'` (`before2`, `after2`). */
+function readRun(series: Series, scenario: Scenario, step = ''): Run {
+  const name = `${series}${step}-${scenario}`;
+  const hint = `спершу npm run load -- ${series}${step} ${scenario}`;
   const file = `load-${name}.txt`;
   const report = readReport(file, hint);
   const version = header(report, file, '/version').split(/\s/)[0] ?? '';
@@ -204,7 +228,13 @@ function readRun(series: Series, scenario: Scenario): Run {
       windowS: WINDOW_S,
       slo: false,
     });
-    return { version, data: dataLine.slice(at), windows: stats.windows };
+    return {
+      version,
+      data: dataLine.slice(at),
+      stand: header(report, file, 'Стенд'),
+      windows: stats.windows,
+      ops: stats.ops,
+    };
   } catch (error) {
     throw new CompareError(`${summary}: ${reason(error)}`, { cause: error });
   }
@@ -328,6 +358,124 @@ function compare(metric: BottleneckMetric): number {
   return code;
 }
 
+// ---------------------------------------------------------------- крок 2: get_trip
+
+const GET_TRIP = 'get_trip';
+/** spec-fix-02, п. 5: p95 `get_trip` у стресі «після» ≤ 0,5 × «до». */
+const P95_RATIO = 0.5;
+const OUTPUT_2 = 'before-after2.txt';
+
+/** Серії `before2` / `after2`, стрес: ті самі дані й той самий стенд; усі збої — разом. */
+function readStep2(): Pair {
+  const errors: string[] = [];
+  const [before, after] = SERIES.map((series) => {
+    try {
+      return readRun(series, 'stress', STEP_2);
+    } catch (error) {
+      errors.push(reason(error));
+      return undefined;
+    }
+  });
+  if (before !== undefined && after !== undefined) {
+    if (before.data !== after.data) {
+      errors.push(
+        'різні дані «до» і «після» (# Дані звітів load-*, крит. 12):\n' +
+          `  до:    ${before.data}\n  після: ${after.data}`,
+      );
+    }
+    if (before.stand !== after.stand) {
+      errors.push(
+        'серії з різних стендів (# Стенд звітів load-*; spec-fix-02, п. 6):\n' +
+          `  до:    ${before.stand}\n  після: ${after.stand}`,
+      );
+    }
+  }
+  if (errors.length > 0 || before === undefined || after === undefined) {
+    throw new CompareError(errors.join('\n'));
+  }
+  return { scenario: 'stress', before, after };
+}
+
+/** Операції «до → після» за все вікно виміру — ті самі числа, що в таблиці «Операції» звітів. */
+function opsLines(pair: Pair): string[] {
+  const after = new Map(pair.after.ops.map(({ op, row }) => [op, row]));
+  return [
+    'Операції (усе вікно виміру), мс:',
+    ...table([
+      ['операція', 'до: p50', 'до: p95', 'після: p50', 'після: p95', 'p95 після / до'],
+      ...pair.before.ops.map(({ op, row }) => {
+        const next = after.get(op);
+        if (next === undefined) throw new CompareError(`немає операції ${op} у серії «після»`);
+        return [
+          op,
+          fmt(row.p50),
+          fmt(row.p95),
+          fmt(next.p50),
+          fmt(next.p95),
+          fmt(next.p95 / row.p95, 2),
+        ];
+      }),
+    ]),
+  ];
+}
+
+function getTripVerdict(pair: Pair): Verdict {
+  const p95Of = (run: Run, label: string): number => {
+    const value = run.ops.find(({ op }) => op === GET_TRIP)?.row.p95;
+    if (value === undefined || !Number.isFinite(value) || value <= 0) {
+      throw new CompareError(`немає p95 операції ${GET_TRIP} у серії «${label}»`);
+    }
+    return value;
+  };
+  const before = p95Of(pair.before, 'до');
+  const after = p95Of(pair.after, 'після');
+  const limit = P95_RATIO * before;
+  const ok = after <= limit;
+  return {
+    lines: [
+      `Додатковий критерій (spec-fix-02, п. 5): p95 ${GET_TRIP} у стресі — ` +
+        `${fmt(before)} → ${fmt(after)} мс`,
+      `  ціль: після ≤ ${fmt(P95_RATIO)} × до = ${fmt(limit)} мс; після / до = ` +
+        `${fmt(after / before, 2)} — ${ok ? 'виконано' : 'НЕ ВИКОНАНО'}`,
+    ],
+    ok,
+  };
+}
+
+/** Крок усунення `get_trip`: основний (тест-захист) і додатковий (p95) критерії spec-fix-02. */
+function compareStep2(): number {
+  const pair = readStep2();
+  const guard = guardCondition(readReport, STEP_2, 'spec-fix-02, п. 4');
+  const latency = getTripVerdict(pair);
+  const ok = guard.ok && latency.ok;
+  const code = ok ? 0 : 1;
+  const text = `${[
+    `# Відтворити: npm run perf:compare -- ${STEP_2}`,
+    `# SHA «до»: ${pair.before.version}`,
+    `# SHA «після»: ${pair.after.version}`,
+    `# Стенд (той самий для обох серій): ${pair.before.stand}`,
+    `# Повтори й операції: ${RAW}/<серія>-stress/summary.json, серії before2 і after2`,
+    '# SHA, стенд і дані: рядки # /version, # Стенд і # Дані звітів load-<серія>-stress.txt',
+    `# Код виходу: ${String(code)}`,
+    '',
+    ...scenarioLines(pair),
+    '',
+    ...opsLines(pair),
+    '',
+    'Основний критерій (spec-fix-02, п. 4): рядків db за запит для великої поїздки стільки ж, ' +
+      'як для малої',
+    guard.line,
+    '',
+    ...latency.lines,
+    '',
+    `Вердикт spec-fix-02 (п. 4 і п. 5): ${ok ? 'виконано' : 'НЕ ВИКОНАНО'}`,
+  ].join('\n')}\n`;
+  mkdirSync(join(ROOT, REPORTS), { recursive: true });
+  writeFileSync(join(ROOT, REPORTS, OUTPUT_2), text);
+  console.log(`${text}\nзвіт → ${REPORTS}/${OUTPUT_2}`);
+  return code;
+}
+
 function fail(error: unknown): void {
   // Збій інструмента (`CompareError`) — лише текст; неочікувана помилка — зі стеком.
   let text = reason(error);
@@ -335,18 +483,21 @@ function fail(error: unknown): void {
   console.error(`npm run perf:compare: не вдалося перевірити — ${text}`);
 }
 
+const cli = process.argv.slice(2);
+const step2 = cli[0] === STEP_2;
 let exitCode: number;
-if (process.argv.length > 2) {
+if (cli.length > 1 || (cli.length === 1 && !step2)) {
   console.error(USAGE);
   exitCode = 2;
 } else {
   try {
-    exitCode = compare(SPEC_FIX_01);
+    exitCode = step2 ? compareStep2() : compare(SPEC_FIX_01);
   } catch (error) {
     fail(error);
     exitCode = 2;
   }
 }
-const meaning = ['крит. 13 виконано', 'крит. 13 не виконано', 'не вдалося перевірити'];
+const what = step2 ? 'критерії spec-fix-02' : 'крит. 13';
+const meaning = [`${what} виконано`, `${what} не виконано`, 'не вдалося перевірити'];
 console.log(`npm run perf:compare: код виходу ${String(exitCode)} — ${meaning[exitCode] ?? ''}`);
 process.exitCode = exitCode;

@@ -26,6 +26,8 @@ export const SUPABASE_KONG = 'supabase_kong_splittrip';
 export const NET = 'st-perf-net';
 export const APP = 'st-perf-app';
 export const K6 = 'st-perf-k6';
+/** Платформа образу застосунку — та сама, що на стейджі (Dockerfile; architecture.md, розд. 3.1). */
+export const IMAGE_PLATFORM = 'linux/amd64';
 /** Образ k6 з точною версією (ADR-0030). */
 export const K6_IMAGE = 'grafana/k6:2.4.0';
 /** `/ready` і `/version` застосунку з хоста. */
@@ -200,20 +202,24 @@ export interface HostFacts {
   readonly docker: string;
   /** Перший рядок `k6 version`. */
   readonly k6: string;
+  /** Архітектура Docker Engine (`amd64`, `arm64`): інша, ніж в образу, — застосунок емулюється. */
+  readonly arch: string;
   readonly cpu: string;
   readonly cores: number;
 }
 
 /** Docker запущено, образ k6 є (`docker run` тягне його за потреби); CPU хоста. */
 export async function hostFacts(): Promise<HostFacts> {
-  const engine = await docker(['version', '--format', '{{.Server.Version}}']);
+  const engine = await docker(['version', '--format', '{{.Server.Version}} {{.Server.Arch}}']);
   if (engine.code !== 0) {
     throw new StandError(`Docker не запущено (docker version: код ${String(engine.code)})`);
   }
   const k6 = await must(['run', '--rm', K6_IMAGE, 'version'], `docker run ${K6_IMAGE}`);
   const host = cpus();
+  const [version = '', arch = 'невідомо'] = engine.stdout.trim().split(/\s+/);
   return {
-    docker: engine.stdout.trim(),
+    docker: version,
+    arch,
     k6: k6.split(/\r?\n/)[0] ?? k6,
     cpu: host[0]?.model.trim() ?? 'невідомо',
     cores: host.length,
@@ -239,6 +245,16 @@ async function checkSupabaseNetwork(): Promise<void> {
       `у мережі ${SUPABASE_NETWORK} немає ${missing.join(', ')}: спершу npm run db:start`,
     );
   }
+}
+
+/**
+ * Примітка для звітів, коли Docker Engine не тієї архітектури, що образ (spec-fix-02 лаби 5,
+ * п. 6): застосунок працює під емуляцією, і цифри не порівнюють із серіями іншого стенда.
+ * `undefined` — архітектури збігаються.
+ */
+export function emulationNote(facts: HostFacts): string | undefined {
+  if (IMAGE_PLATFORM === `linux/${facts.arch}`) return undefined;
+  return `образ ${IMAGE_PLATFORM} під емуляцією на Docker Engine ${facts.arch}`;
 }
 
 export interface StandFacts extends HostFacts {
@@ -269,7 +285,7 @@ export async function prepareLocal(): Promise<StandFacts> {
   }
   const image = `splittrip:${sha}`;
   await must(
-    ['build', '--platform', 'linux/amd64', '--build-arg', `APP_VERSION=${sha}`, '-t', image, '.'],
+    ['build', '--platform', IMAGE_PLATFORM, '--build-arg', `APP_VERSION=${sha}`, '-t', image, '.'],
     'збірка образу',
     { echo: true },
   );

@@ -18,6 +18,9 @@
  * `AssertionError`; решта — «не на assert» (імпорт, синтаксис, тип, хук, тайм-аут, жодного
  * виконаного тесту). Код: 0 — «до» червоний на assert, HEAD зелений; 1 — «до» зелений або HEAD
  * не зелений; 2 — не вдалося перевірити («до» впав не на assert, збій інструмента чи прибирання).
+ *
+ * `npm run perf:guard -- <sha-до> 2` — той самий доказ для кроку усунення `get_trip`
+ * (spec-fix-02, п. 4): звіт — `reports/guard2.txt`, `guard.txt` не змінюється.
  */
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -26,9 +29,11 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import { openRunDatabase } from '../run-db.ts';
 
-const USAGE = 'Використання: npm run perf:guard -- <sha коміту перед усуненням>';
+const USAGE = 'Використання: npm run perf:guard -- <sha коміту перед усуненням> [2]';
+/** Другий аргумент: крок усунення `get_trip` (spec-fix-02 лаби 5, п. 4). */
+const STEP_2 = '2';
 const TEST = 'test/api/perf-guard.test.ts';
-const REPORT = 'docs/specs/lab5-perf-audit/reports/guard.txt';
+const REPORTS = 'docs/specs/lab5-perf-audit/reports';
 /** Як `npm run test:api:db`, але один файл і TAP — щоб відрізнити `AssertionError`. */
 const NODE_TEST = ['--test', '--test-reporter=tap', '--test-timeout=120000', TEST] as const;
 /** Рядків діагностики падіння файлу (`# Error …`) у звіті на прогін. */
@@ -378,6 +383,8 @@ function verdictLine(code: number, runs: readonly Run[]): string {
 
 interface GuardResult {
   readonly arg: string;
+  /** `''` — доказ spec-fix-01; `'2'` — крок усунення `get_trip` (spec-fix-02). */
+  readonly step: string;
   readonly before: Commit | undefined;
   readonly head: Commit | undefined;
   readonly runs: readonly Run[];
@@ -396,7 +403,8 @@ function cleanupLine(problems: readonly string[] | undefined): string {
 function render(result: GuardResult): string {
   const commitLine = (c: Commit | undefined) => (c === undefined ? '—' : `${c.sha} — ${c.subject}`);
   const lines = [
-    `# Відтворити: npm run perf:guard -- ${result.before?.sha ?? result.arg}`,
+    `# Відтворити: npm run perf:guard -- ${result.before?.sha ?? result.arg}` +
+      (result.step === '' ? '' : ` ${result.step}`),
     `# «До» (коміт перед усуненням): ${commitLine(result.before)}`,
     `# HEAD: ${commitLine(result.head)}`,
     `# Тест: ${TEST} з HEAD; у worktree «до» — його копія (git show HEAD:${TEST})`,
@@ -447,7 +455,7 @@ function cleanup(parent: string | undefined, worktree: string | undefined): stri
   return problems;
 }
 
-async function guard(arg: string): Promise<GuardResult> {
+async function guard(arg: string, step: string): Promise<GuardResult> {
   let before: Commit | undefined;
   let head: Commit | undefined;
   let parent: string | undefined;
@@ -495,7 +503,7 @@ async function guard(arg: string): Promise<GuardResult> {
     problems = cleanup(parent, worktree);
   }
   if (problems !== undefined && problems.length > 0) code = 2;
-  return { arg, before, head, runs, failure, cleanup: problems, code };
+  return { arg, step, before, head, runs, failure, cleanup: problems, code };
 }
 
 const MEANING = [
@@ -505,16 +513,23 @@ const MEANING = [
 ];
 
 const args = process.argv.slice(2);
-const [arg] = args;
-if (args.length !== 1 || arg === undefined || arg.startsWith('-')) {
+const [arg, step = ''] = args;
+if (
+  args.length < 1 ||
+  args.length > 2 ||
+  arg === undefined ||
+  arg.startsWith('-') ||
+  (step !== '' && step !== STEP_2)
+) {
   console.error(USAGE);
   process.exitCode = 2;
 } else {
-  const result = await guard(arg);
+  const result = await guard(arg, step);
   const text = render(result);
-  mkdirSync(dirname(REPORT), { recursive: true });
-  writeFileSync(REPORT, text);
-  console.log(`\n${text}\nзвіт → ${REPORT}`);
+  const report = `${REPORTS}/guard${step}.txt`;
+  mkdirSync(REPORTS, { recursive: true });
+  writeFileSync(report, text);
+  console.log(`\n${text}\nзвіт → ${report}`);
   console.log(
     `npm run perf:guard: код виходу ${String(result.code)} — ${MEANING[result.code] ?? ''}`,
   );

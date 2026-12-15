@@ -1,7 +1,8 @@
 /**
- * `npm run perf:db -- <before|after>` — EXPLAIN кожного SQL операцій суміші на типовій і великій
- * №2 поїздці (spec лаби 5, крит. 5; architecture.md лаби 5, розд. 7; рішення автора —
- * ai/lab5/009, п. 29; ai/lab5/013, п. 41–42).
+ * `npm run perf:db -- <before|after|before2|after2>` — EXPLAIN кожного SQL операцій суміші на
+ * типовій і великій №2 поїздці (spec лаби 5, крит. 5; architecture.md лаби 5, розд. 7; рішення
+ * автора — ai/lab5/009, п. 29; ai/lab5/013, п. 41–42; серії `before2` / `after2` — spec-fix-02,
+ * п. 6).
  *
  * Скидає `perf` із шаблону, складає застосунок у процесі з `onQuery(query, parameters)` і
  * виконує кожну операцію через `server.inject`; пойманий SQL повторює в одній транзакції з
@@ -34,6 +35,11 @@ import {
 } from './db.ts';
 import { PERF_PASSWORD } from './users.ts';
 
+/** Серії звітів `load-*`: `before2` / `after2` — крок усунення `get_trip` (spec-fix-02, п. 6). */
+const SERIES = ['before', 'after', 'before2', 'after2'] as const;
+type Series = (typeof SERIES)[number];
+const isSeries = (value: string | undefined): value is Series =>
+  SERIES.some((known) => known === value);
 const REPORTS = 'docs/specs/lab5-perf-audit/reports';
 /** Тека звітів режиму розробки: не в репо (C3), звіт без звірки не потрапляє в reports/. */
 const DEV_REPORTS = 'coverage/perf';
@@ -389,7 +395,7 @@ function renderOp(r: OpReport): string[] {
   return lines;
 }
 
-async function main(series: 'before' | 'after'): Promise<number> {
+async function main(series: Series): Promise<number> {
   const head = git(['rev-parse', 'HEAD']);
   const dirty = git(['status', '--porcelain', '--', ...IMAGE_PATHS]);
   if (dirty !== '') {
@@ -568,9 +574,9 @@ async function main(series: 'before' | 'after'): Promise<number> {
 
 const args = process.argv.slice(2);
 const [series] = args;
-if (args.length !== 1 || (series !== 'before' && series !== 'after')) {
+if (args.length !== 1 || !isSeries(series)) {
   console.error(
-    `Невідомі аргументи «${args.join(' ')}». Використання: npm run perf:db -- <before|after>`,
+    `Невідомі аргументи «${args.join(' ')}». Використання: npm run perf:db -- <before|after|before2|after2>`,
   );
   process.exit(2);
 }

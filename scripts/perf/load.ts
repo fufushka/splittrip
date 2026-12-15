@@ -1,10 +1,12 @@
 /**
- * `npm run load -- <before|after> [typical|stress|staging]` — навантаження лаби 5 однією
- * командою, без `--cpu-prof` (spec, крит. 1–3, 14, 15; architecture.md, розд. 5, 9; ADR-0030;
+ * `npm run load -- <before|after|before2|after2> [typical|stress|staging]` — навантаження лаби 5
+ * однією командою, без `--cpu-prof` (spec, крит. 1–3, 14, 15; architecture.md, розд. 5, 9; ADR-0030;
  * C18). Без сценарію — типовий, потім стрес, кожен на щойно скинутій базі й новому процесі
  * застосунку. Код: 0 — SLO виконано чи порогів немає; 1 — SLO типового порушено; 2 — не
  * вдалося перевірити (Docker, Supabase, збірка, `/version`, k6, брудне дерево, прибирання).
  * Звіти — `docs/specs/lab5-perf-audit/reports/`, сирі результати — `coverage/perf/`.
+ * Серії `before2` / `after2` — крок усунення `get_trip` (spec-fix-02, п. 6): лише локальні
+ * сценарії; якщо Docker Engine емулює образ, звіт має про це примітку.
  */
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -23,6 +25,7 @@ import {
   StandError,
   abortOnSignals,
   appCpus,
+  emulationNote,
   fetchVersion,
   gitRev,
   hostFacts,
@@ -36,8 +39,12 @@ import {
 } from './stand.ts';
 import { PERF_PASSWORD } from './users.ts';
 
-const USAGE = 'Використання: npm run load -- <before|after> [typical|stress|staging]';
-const SERIES = ['before', 'after'];
+const USAGE =
+  'Використання: npm run load -- <before|after|before2|after2> [typical|stress|staging] ' +
+  '(staging — лише before|after)';
+const SERIES = ['before', 'after', 'before2', 'after2'];
+/** Стейдж міряється лише в серіях spec.md, крит. 14 (spec-fix-02, п. 6). */
+const STAGE_SERIES = ['before', 'after'];
 const LOCAL = ['typical', 'stress'] as const;
 type Local = (typeof LOCAL)[number];
 const SCENARIOS: readonly string[] = [...LOCAL, 'staging'];
@@ -165,6 +172,13 @@ async function runLocal(series: string, scenario: Local, facts: StandFacts): Pro
     );
   }
   notes.push(`k6: код ${String(k6.code)}; сирі результати — ${RAW}/${name}/.`);
+  const emulation = emulationNote(facts);
+  if (emulation !== undefined) {
+    notes.push(
+      `Примітка: ${emulation} — застосунок повільніший, ніж на рідній архітектурі; цифри ` +
+        'порівнюють лише із серією того самого стенда (spec-fix-02, п. 6).',
+    );
+  }
   const env = cpus === DEFAULT_CPUS ? '' : `PERF_APP_CPUS=${cpus} `;
   const report = renderReport(
     {
@@ -174,7 +188,8 @@ async function runLocal(series: string, scenario: Local, facts: StandFacts): Pro
       image: `${facts.image} (${facts.imageId.slice(0, 19)}, ${fmt(facts.imageBytes / 1e6, 0)} МБ), Dockerfile лаби 4`,
       stand:
         `CPU ${facts.cpu}, ядер ${String(facts.cores)}; Docker ${facts.docker}; ${facts.k6} ` +
-        `(${K6_IMAGE}); застосунок --cpus=${cpus} --memory=${APP_MEMORY}`,
+        `(${K6_IMAGE}); застосунок --cpus=${cpus} --memory=${APP_MEMORY}` +
+        (emulation === undefined ? '' : `; ${emulation}`),
       data: dataLine(reset.template, reset.seconds, reset.summary),
       code,
     },
@@ -349,6 +364,7 @@ if (
   series === undefined ||
   !SERIES.includes(series) ||
   (scenario !== undefined && !SCENARIOS.includes(scenario)) ||
+  (scenario === 'staging' && !STAGE_SERIES.includes(series)) ||
   extra.length > 0
 ) {
   console.error(USAGE);
