@@ -21,7 +21,8 @@ const ALLOWED_EXTENSIONLESS = new Set([
 
 const FORBIDDEN_PATHS: readonly [RegExp, string][] = [
   [/(^|\/)node_modules\//, 'встановлені залежності'],
-  [/^(dist|coverage)\//, 'артефакт збірки'],
+  // І в пакетах workspace: packages/*/dist (ADR-0033).
+  [/(^|\/)(dist|coverage)\//, 'артефакт збірки'],
   [/\.tsbuildinfo$/, 'артефакт збірки'],
   [/\.log$/, 'лог'],
   [/(^|\/)\.env(\.(?!example$)[^/]+)?$/, 'файл із секретами'],

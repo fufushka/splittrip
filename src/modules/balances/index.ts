@@ -1,6 +1,7 @@
 /**
  * Публічна точка входу модуля `balances` (architecture.md лаби 1, розд. 2).
- * Чисті обчислення: `computeBalances` (ADR-0012), `suggestTransfers` (ADR-0011).
+ * Чисті обчислення: `balancesFromTotals`, `computeBalances` (ADR-0012, ADR-0035),
+ * `suggestTransfers` (ADR-0011).
  */
 import { type Money, ZERO, add, money, subtract } from '../money/index.ts';
 
@@ -28,35 +29,67 @@ export interface TransferInput {
   readonly amount: Money;
 }
 
+/** Суми учасника по всіх витратах і переказах поїздки — вхід формули балансу (ADR-0035). */
+export interface ParticipantTotals {
+  readonly participantId: string;
+  /** Σ сум витрат, де учасник — платник. */
+  readonly paid: Money;
+  /** Σ його часток у витратах. */
+  readonly shares: Money;
+  /** Σ переказів від нього. */
+  readonly transfersFrom: Money;
+  /** Σ переказів йому. */
+  readonly transfersTo: Money;
+}
+
 /**
  * `balance(p) = Σ сплачено p − Σ часток p + Σ переказів від p − Σ переказів до p`
- * (architecture.md лаби 1, сценарій 7). Порядок результату — порядок `participantIds`.
+ * (architecture.md лаби 1, сценарій 7; spec-fix-02 лаби 1). Єдине місце формули: її
+ * викликають і `computeBalances`, і баланси із сум сховища (ADR-0035). Порядок результату —
+ * порядок `totals`.
+ */
+export function balancesFromTotals(totals: readonly ParticipantTotals[]): Balance[] {
+  return totals.map((t) => ({
+    participantId: t.participantId,
+    amount: subtract(add(subtract(t.paid, t.shares), t.transfersFrom), t.transfersTo),
+  }));
+}
+
+type Sum = Exclude<keyof ParticipantTotals, 'participantId'>;
+type Accumulator = { -readonly [K in keyof ParticipantTotals]: ParticipantTotals[K] };
+
+/**
+ * Суми на учасника з витрат і переказів, далі — `balancesFromTotals`. Суми учасників поза
+ * `participantIds` не рахуються. Порядок результату — порядок `participantIds`.
  */
 export function computeBalances(
   participantIds: readonly string[],
   expenses: readonly ExpenseInput[],
   transfers: readonly TransferInput[],
 ): Balance[] {
-  const totals = new Map<string, Money>(participantIds.map((id) => [id, ZERO]));
-  const shift = (id: string, delta: Money, sign: 1 | -1): void => {
-    const current = totals.get(id) ?? ZERO;
-    totals.set(id, sign === 1 ? add(current, delta) : subtract(current, delta));
+  const totals = new Map<string, Accumulator>(
+    participantIds.map((participantId) => [
+      participantId,
+      { participantId, paid: ZERO, shares: ZERO, transfersFrom: ZERO, transfersTo: ZERO },
+    ]),
+  );
+  const credit = (id: string, sum: Sum, amount: Money): void => {
+    const entry = totals.get(id);
+    // Учасник поза `participantIds`: досяжно лише з unit-тесту «платник поза списком учасників»
+    // (через API — 422). Окремий блок `return`, щоб C13 бачив цю гілку (лаба 3, architecture.md:
+    // крит. 2 і 5 — на ній тримається сценарій demo 09).
+    if (entry === undefined) return;
+    entry[sum] = add(entry[sum], amount);
   };
   for (const expense of expenses) {
-    shift(expense.payerId, expense.amount, 1);
-    for (const share of expense.shares) shift(share.participantId, share.amount, -1);
+    credit(expense.payerId, 'paid', expense.amount);
+    for (const share of expense.shares) credit(share.participantId, 'shares', share.amount);
   }
   for (const transfer of transfers) {
-    shift(transfer.fromId, transfer.amount, 1);
-    shift(transfer.toId, transfer.amount, -1);
+    credit(transfer.fromId, 'transfersFrom', transfer.amount);
+    credit(transfer.toId, 'transfersTo', transfer.amount);
   }
-  return participantIds.map((participantId) => ({
-    participantId,
-    // `?? ZERO` недосяжне: ключі `totals` — рівно `participantIds` (створено вище), а `shift`
-    // лише `set`-ить, тож `get` для `participantId` з того самого масиву не дає `undefined`.
-    /* node:coverage ignore next */
-    amount: totals.get(participantId) ?? ZERO,
-  }));
+  return balancesFromTotals([...totals.values()]);
 }
 
 /**

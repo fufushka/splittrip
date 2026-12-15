@@ -1,6 +1,7 @@
 /**
  * Smoke-тест зібраного застосунку (spec.md, крит. 8; spec-fix-01, п. 1; ADR-0004).
- * Запускає `dist/main.js` окремим процесом, щоб перевірити саме старт, а не виклик у пам'яті.
+ * Запускає `dist/main.js` окремим процесом, щоб перевірити саме старт, а не виклик у пам'яті;
+ * з умовою `@splittrip/dist` — пакети `packages/*` теж зібрані (ADR-0033).
  */
 import assert from 'node:assert/strict';
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
@@ -10,6 +11,7 @@ import { after, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const ENTRY = fileURLToPath(new URL('../../dist/main.js', import.meta.url));
+const CONDITIONS = '--conditions=@splittrip/dist';
 const STARTUP_TIMEOUT_MS = 10_000;
 
 const running: ChildProcess[] = [];
@@ -35,7 +37,7 @@ async function freePort(): Promise<number> {
 /** Запускає застосунок і чекає, доки `/health` не відповість. Повертає базовий URL. */
 async function startApp(env: Record<string, string> = {}): Promise<string> {
   const port = await freePort();
-  const child = spawn(process.execPath, [ENTRY], {
+  const child = spawn(process.execPath, [CONDITIONS, ENTRY], {
     env: { ...process.env, ...env, PORT: String(port), HOST: '127.0.0.1' },
     stdio: 'ignore',
   });

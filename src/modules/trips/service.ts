@@ -10,18 +10,21 @@ import type { ExpenseInput, TransferInput } from './domain.ts';
 import { NotFoundError } from './errors.ts';
 import type {
   Expense,
+  ExpensePage,
   Participant,
   Transfer,
   Trip,
   TripHeader,
   TripPage,
   TripRepository,
+  TripTotals,
 } from './model.ts';
 
 export interface TripService {
   create(input: { name: string; currency: string }): Promise<Trip>;
   list(page: TripPage): Promise<TripHeader[]>;
-  get(tripId: string): Promise<Trip>;
+  /** Поїздка зі сторінкою витрат: учасники й перекази — повністю (ADR-0036). */
+  get(tripId: string, page: ExpensePage): Promise<Trip>;
   remove(tripId: string): Promise<void>;
   addParticipant(tripId: string, name: string): Promise<Participant>;
   removeParticipant(tripId: string, participantId: string): Promise<void>;
@@ -41,7 +44,7 @@ export interface TripServiceDeps {
 }
 
 /** Чужа й неіснуюча поїздка — однаковий `404`, щоб не видавати існування id (005, п. 2). */
-function owned(trip: Trip | null, tripId: string): Trip {
+function owned<T extends TripHeader>(trip: T | null, tripId: string): T {
   if (trip?.ownerId !== currentUser()) {
     throw new NotFoundError('trip_not_found', `Поїздки ${tripId} немає`);
   }
@@ -56,17 +59,18 @@ function found<T extends { readonly id: string }>(items: readonly T[], id: strin
 
 export function createTripService({ repo, now = () => new Date() }: TripServiceDeps): TripService {
   const get = async (tripId: string): Promise<Trip> => owned(await repo.findById(tripId), tripId);
+  const totals = async (tripId: string): Promise<TripTotals> =>
+    owned(await repo.findTotals(tripId), tripId);
+
+  /** Лог успішної зміни — один для обох видів запису (ADR-0018, ADR-0035). */
+  const changed = <T>(tripId: string, op: string, result: T): T => {
+    log.info({ tripId, op }, 'trip changed');
+    return result;
+  };
 
   /** Зміна агрегату: доступ перевіряється першим кроком `mutate`, у тій самій транзакції. */
-  const change = async (
-    tripId: string,
-    op: string,
-    mutate: (trip: Trip) => Trip,
-  ): Promise<Trip> => {
-    const trip = await repo.update(tripId, (current) => mutate(owned(current, tripId)));
-    log.info({ tripId, op }, 'trip changed');
-    return trip;
-  };
+  const change = async (tripId: string, op: string, mutate: (trip: Trip) => Trip): Promise<Trip> =>
+    changed(tripId, op, await repo.update(tripId, (current) => mutate(owned(current, tripId))));
 
   return {
     async create({ name, currency }) {
@@ -90,7 +94,8 @@ export function createTripService({ repo, now = () => new Date() }: TripServiceD
 
     list: (page) => repo.list(page),
 
-    get,
+    // Читання — сторінка витрат (ADR-0036); увесь агрегат (`get` вище) — лише для `remove`.
+    get: async (tripId, page) => owned(await repo.findPage(tripId, page), tripId),
 
     async remove(tripId) {
       await get(tripId);
@@ -112,8 +117,11 @@ export function createTripService({ repo, now = () => new Date() }: TripServiceD
 
     async addExpense(tripId, input) {
       const id = uuidv7();
-      const trip = await change(tripId, 'addExpense', (t) => domain.addExpense(t, id, input));
-      return found(trip.expenses, id);
+      // Без повного агрегату (ADR-0035): доступ — першим кроком `decide`, у тій самій транзакції.
+      const expense = await repo.addExpense(tripId, (s) =>
+        domain.newExpense(owned(s, tripId), id, input),
+      );
+      return changed(tripId, 'addExpense', expense);
     },
 
     async replaceExpense(tripId, expenseId, input) {
@@ -129,17 +137,19 @@ export function createTripService({ repo, now = () => new Date() }: TripServiceD
 
     async addTransfer(tripId, input) {
       const id = uuidv7();
-      const trip = await change(tripId, 'addTransfer', (t) => domain.addTransfer(t, id, input));
-      return found(trip.transfers, id);
+      const transfer = await repo.addTransfer(tripId, (s) =>
+        domain.newTransfer(owned(s, tripId), id, input),
+      );
+      return changed(tripId, 'addTransfer', transfer);
     },
 
     async removeTransfer(tripId, transferId) {
       await change(tripId, 'removeTransfer', (t) => domain.removeTransfer(t, transferId));
     },
 
-    balances: async (tripId) => domain.balancesOf(await get(tripId)),
+    balances: async (tripId) => domain.balancesOfTotals(await totals(tripId)),
 
-    settlements: async (tripId) => domain.settlementsOf(await get(tripId)),
+    settlements: async (tripId) => domain.settlementsOfTotals(await totals(tripId)),
 
     close(tripId) {
       const closedAt = now();

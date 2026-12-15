@@ -1,0 +1,32 @@
+# Відтворити: npm run demo (сценарій «коміт із повідомленням не за стандартом»)
+# Очікування: відмова; результат: OK
+# HEAD: 2214cfaeb97b65a94be847eb18ec84dbaac31f97
+
+$ git commit --allow-empty -m "update stuff."
+> splittrip@0.1.0 pre-commit
+> lint-staged && npm run hygiene && npm run lint:migrations
+
+→ lint-staged could not find any staged files.
+
+> splittrip@0.1.0 hygiene
+> node scripts/check-hygiene.ts
+
+C3 hygiene: репозиторій чистий
+
+> splittrip@0.1.0 lint:migrations
+> node scripts/lint-migrations.ts
+
+C17 lint:migrations: squawk 2.74.0
+C17 lint:migrations: структура (db/migrations з 0004) — немає файлів
+C17 lint:migrations: дані й індекси (db/data, db/indexes) — немає файлів
+C17 lint:migrations: порушень немає
+
+> splittrip@0.1.0 commit-msg
+> node scripts/check-commit-msg.ts .git/COMMIT_EDITMSG
+
+C4 commit-msg: "update stuff."
+  ✘ заголовок не у форматі "<тип>(<scope>): <опис>", типи: feat, fix, docs, test, refactor, build, chore, ci
+  ✘ заголовок закінчується крапкою
+  ✘ опис має бути українською
+husky - commit-msg script failed (code 1)
+[код виходу: 1]

@@ -7,15 +7,18 @@
   "engines": {
     "node": ">=24"
   },
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
     "dev": "node --env-file-if-exists=.env --watch src/main.ts",
-    "start": "node --env-file-if-exists=.env dist/main.js",
+    "start": "node --env-file-if-exists=.env --conditions=@splittrip/dist dist/main.js",
     "typecheck": "tsc --noEmit",
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p packages/trip-store/tsconfig.json && tsc -p tsconfig.build.json",
     "format": "prettier --write \"**/*.{ts,js,cjs,json}\"",
     "format:check": "prettier --check \"**/*.{ts,js,cjs,json}\"",
     "lint": "eslint --max-warnings=0 .",
-    "boundaries": "depcruise src --config .dependency-cruiser.cjs",
+    "boundaries": "depcruise src packages --config .dependency-cruiser.cjs",
     "smoke": "npm run build && node --test test/smoke/*.test.ts",
     "test": "node scripts/test-all.ts",
     "test:api": "node --test --test-timeout=120000 test/api/*.test.ts",
@@ -35,6 +38,13 @@
     "pre-commit": "lint-staged && npm run hygiene && npm run lint:migrations",
     "demo": "node scripts/demo-guards.ts",
     "mutation": "node scripts/mutation.ts",
+    "load": "node --env-file-if-exists=.env.perf scripts/perf/load.ts",
+    "profile": "node scripts/perf/profile.ts",
+    "perf:seed": "node scripts/perf/seed.ts",
+    "perf:clean": "node scripts/perf/clean.ts",
+    "perf:db": "node scripts/perf/db-report.ts",
+    "perf:compare": "node scripts/perf/compare.ts",
+    "perf:guard": "node scripts/perf/guard-proof.ts",
     "check": "npm run format:check && npm run lint && npm run lint:migrations && npm run hygiene && npm run typecheck && npm run boundaries && npm run smoke && npm run test:unit && npm run test:api && npm run coverage",
     "pre-push": "npm run typecheck && npm run boundaries && npm run smoke && npm run test:unit && npm run test:api && npm run coverage"
   },
@@ -55,6 +65,7 @@
     "typescript-eslint": "^8.71.0"
   },
   "dependencies": {
+    "@splittrip/trip-store": "0.1.0",
     "fastify": "^5.12.7",
     "jose": "6.2.12",
     "postgres": "3.4.9"

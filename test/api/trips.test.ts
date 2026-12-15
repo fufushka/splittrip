@@ -111,6 +111,70 @@ describe('поїздки: створення, список, перегляд, в
     assert.equal(field<unknown[]>(res, 'transfers').length, 1);
   });
 
+  it('GET /trips/:id — витрати сторінками: типово 20, новіші першими, курсор (ADR-0036)', async () => {
+    const id = await trip();
+    const a = await participant(id, 'Аня');
+    const b = await participant(id, 'Богдан');
+    const transfer = await as('POST', `/trips/${id}/transfers`, { fromId: b, toId: a, amount: 5 });
+    assert.equal(transfer.status, 201, transfer.text);
+    const created: Reply[] = [];
+    for (let amount = 1; amount <= 22; amount++) {
+      const res = await as('POST', `/trips/${id}/expenses`, {
+        payerId: a,
+        amount: amount * 2,
+        split: { mode: 'equal', participantIds: [a, b] },
+      });
+      assert.equal(res.status, 201, res.text);
+      created.push(res);
+    }
+    const newest = created.map((res) => field<string>(res, 'id')).reverse();
+    const idsOf = (res: Reply) => field<{ id: string }[]>(res, 'expenses').map((e) => e.id);
+
+    const first = await as('GET', `/trips/${id}`);
+    assert.equal(first.status, 200, first.text);
+    assert.deepEqual(idsOf(first), newest.slice(0, 20));
+    assert.equal(field(first, 'nextCursor'), newest[19]);
+    // Витрата на сторінці — та сама, що у відповіді на її створення.
+    assert.deepEqual(field(first, 'expenses', 0), created.at(-1)?.body);
+    // Учасники й перекази — повністю на кожній сторінці.
+    assert.equal(field<unknown[]>(first, 'participants').length, 2);
+    assert.deepEqual(field(first, 'transfers'), [transfer.body]);
+
+    const second = await as('GET', `/trips/${id}?cursor=${String(newest[19])}`);
+    assert.deepEqual(idsOf(second), newest.slice(20));
+    assert.equal(field(second, 'nextCursor'), null);
+    assert.equal(field<unknown[]>(second, 'participants').length, 2);
+    assert.deepEqual(field(second, 'transfers'), [transfer.body]);
+
+    const limited = await as('GET', `/trips/${id}?limit=3`);
+    assert.deepEqual(idsOf(limited), newest.slice(0, 3));
+    assert.equal(field(limited, 'nextCursor'), newest[2]);
+    const next = await as('GET', `/trips/${id}?limit=3&cursor=${String(newest[2])}`);
+    assert.deepEqual(idsOf(next), newest.slice(3, 6));
+    assert.equal(field(next, 'nextCursor'), newest[5]);
+    // Старіших за сторінку немає — курсора немає, навіть коли сторінка повна.
+    const last = await as('GET', `/trips/${id}?limit=2&cursor=${String(newest[19])}`);
+    assert.deepEqual(idsOf(last), newest.slice(20));
+    assert.equal(field(last, 'nextCursor'), null);
+    const all = await as('GET', `/trips/${id}?limit=100`);
+    assert.deepEqual(idsOf(all), newest);
+    assert.equal(field(all, 'nextCursor'), null);
+  });
+
+  it('GET /trips/:id без витрат → порожня сторінка без курсора', async () => {
+    const res = await as('GET', `/trips/${await trip()}`);
+    assert.equal(res.status, 200, res.text);
+    assert.deepEqual(field(res, 'expenses'), []);
+    assert.equal(field(res, 'nextCursor'), null);
+  });
+
+  it('GET /trips/:id з limit поза 1–100 чи некоректним курсором → 400', async () => {
+    const id = await trip();
+    for (const query of ['limit=0', 'limit=101', 'limit=abc', 'cursor=nope', 'extra=1']) {
+      assertProblem(await as('GET', `/trips/${id}?${query}`), 400, 'validation_failed');
+    }
+  });
+
   it('GET /trips/:id неіснуючої → 404; некоректний id → 400', async () => {
     assertProblem(await as('GET', `/trips/${NO_SUCH}`), 404, 'trip_not_found');
     assertProblem(await as('GET', '/trips/not-a-uuid'), 400, 'validation_failed');

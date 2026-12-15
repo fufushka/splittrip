@@ -5,7 +5,10 @@
  * На `postgres` до HTTP ще й готує БД: структура, план фону, seed (architecture.md лаби 4,
  * розд. 7.2); фон стартує окремо — `App.startBackground()`.
  */
+import { type Db, createTripStore } from '@splittrip/trip-store';
+
 import { type AuthProvider, createMemoryAuth, createSupabaseAuth } from './modules/auth/index.ts';
+import { currentUser, log } from './modules/context/index.ts';
 import { type Server, buildServer } from './modules/http/index.ts';
 import { createIdempotency } from './modules/idempotency/index.ts';
 import {
@@ -17,15 +20,23 @@ import {
   startBackground,
 } from './modules/storage/index.ts';
 import { createSystemInfo } from './modules/system/index.ts';
-import { createTripService } from './modules/trips/index.ts';
+import { type TripRepository, createTripService } from './modules/trips/index.ts';
 
 export interface ComposeOptions {
   readonly env?: NodeJS.ProcessEnv;
   readonly logStream?: { write(line: string): void };
   /** Лише для фейкового Auth: час життя access-токена (тест прострочення). */
   readonly accessTokenTtlSeconds?: number;
-  /** Кожен SQL-запит — для лічильника N+1 (spec, крит. 10). */
-  readonly onQuery?: (query: string) => void;
+  /**
+   * Кожен SQL-запит — для лічильника N+1 (spec лаби 2, крит. 10); з параметрами — для EXPLAIN у
+   * `npm run perf:db` (spec лаби 5, крит. 5).
+   */
+  readonly onQuery?: (query: string, parameters: readonly unknown[]) => void;
+  /**
+   * Кількість рядків кожного запиту порту `db` пакета `@splittrip/trip-store` — Σ за HTTP-запит
+   * для тесту-захисту (spec-fix-01 лаби 5, п. 6); лише `postgres`.
+   */
+  readonly onRows?: (count: number) => void;
   /**
    * Каталог міграцій (`migrations/`, `data/`, `indexes/`, `seed/`) відносно cwd; типово `db`.
    * Тести дають фікстури `test/fixtures/db/<сценарій>` (architecture.md лаби 4, розд. 7.2).
@@ -69,6 +80,23 @@ interface Resources {
   readonly migrationUrl: string | undefined;
 }
 
+/** Обгортка над `db`: кожен запит повідомляє, скільки рядків повернув (spec-fix-01 лаби 5, п. 6). */
+function countRows(db: Db, onRows: (count: number) => void): Db {
+  return {
+    transaction(fn, mode) {
+      return db.transaction(
+        (query) =>
+          fn(async <Row extends object>(text: string, params: readonly unknown[]) => {
+            const rows = await query<Row>(text, params);
+            onRows(rows.length);
+            return rows;
+          }),
+        mode,
+      );
+    },
+  };
+}
+
 async function resources(env: NodeJS.ProcessEnv, options: ComposeOptions): Promise<Resources> {
   const kind = env.STORAGE ?? 'memory';
   if (kind === 'memory') {
@@ -97,12 +125,18 @@ async function resources(env: NodeJS.ProcessEnv, options: ComposeOptions): Promi
       url: required(env, 'SUPABASE_URL'),
       apiKey: required(env, 'SUPABASE_ANON_KEY'),
     });
-    const storage = await createPostgresStorage({
+    const { db, ...storage } = await createPostgresStorage({
       url,
       prepare,
       ...(options.onQuery === undefined ? {} : { onQuery: options.onQuery }),
     });
-    return { storage, auth, migrationUrl };
+    // Репозиторій поїздок — пакет над портом `db` (spec-fix-01 лаби 5, п. 2; ADR-0034).
+    const trips: TripRepository = createTripStore({
+      db: options.onRows === undefined ? db : countRows(db, options.onRows),
+      log,
+      currentUser,
+    });
+    return { storage: { ...storage, trips }, auth, migrationUrl };
   }
   throw new ConfigError(`STORAGE=${kind} не підтримується; доступно: memory, postgres`);
 }

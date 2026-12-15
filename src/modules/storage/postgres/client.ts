@@ -23,8 +23,11 @@ export interface PostgresConfig {
    * інакше разом із сесією зник би advisory lock (architecture.md лаби 4, розд. 7.4, п. 2).
    */
   readonly idleTimeout?: number;
-  /** Кожен запит до БД — для лічильника N+1 у тестах (spec, крит. 10). */
-  readonly onQuery?: (query: string) => void;
+  /**
+   * Кожен запит до БД — для лічильника N+1 у тестах (spec лаби 2, крит. 10); з параметрами, як їх
+   * дає debug-хук postgres.js, — для EXPLAIN у `npm run perf:db` (spec лаби 5, крит. 5).
+   */
+  readonly onQuery?: (query: string, parameters: readonly unknown[]) => void;
 }
 
 const STATEMENT_TIMEOUT_MS = 5000;
@@ -102,8 +105,8 @@ export function connect(config: PostgresConfig): Sql {
     ...(onQuery === undefined
       ? {}
       : {
-          debug: (_connection: number, query: string) => {
-            onQuery(query);
+          debug: (_connection: number, query: string, parameters: unknown[]) => {
+            onQuery(query, parameters);
           },
         }),
   });
@@ -122,4 +125,42 @@ export function transaction<T>(sql: Sql, fn: (tx: Tx) => Promise<T>, mode?: stri
   return withRetry(
     () => (mode === undefined ? sql.begin(body) : sql.begin(mode, body)) as Promise<T>,
   );
+}
+
+/** Запит у транзакції: текст із `$1…` і параметри → рядки; форму `Row` БД не перевіряє. */
+export type Query = <Row extends object>(
+  text: string,
+  params: readonly unknown[],
+) => Promise<readonly Row[]>;
+
+/**
+ * Порт `db` пакета `@splittrip/trip-store` (spec-fix-01 лаби 5, п. 2; ADR-0034) — структурна
+ * копія: `storage` пакет не імпортує (C6), сумісність перевіряє `tsc` у `compose.ts`.
+ */
+export interface Db {
+  transaction<T>(fn: (query: Query) => Promise<T>, mode?: string): Promise<T>;
+}
+
+/**
+ * `db` на postgres.js: транзакції — `transaction` (таймаути, до 3 спроб із повтором `fn`,
+ * `SourceUnavailableError`); запит — `unsafe` з `prepare: true`, бо без нього postgres.js
+ * `unsafe` не готує (`node_modules/postgres/src/index.js:122`). Готує він лише за `prepare`
+ * з конфігу підключення (`connection.js:232`), тож протокол — як у тегованого шаблону, і
+ * debug-хук (`onQuery`) бачить ці запити так само.
+ */
+export function createDb(sql: Sql): Db {
+  return {
+    transaction<T>(fn: (query: Query) => Promise<T>, mode?: string): Promise<T> {
+      return transaction(
+        sql,
+        (tx) =>
+          fn(<Row extends object>(text: string, params: readonly unknown[]) =>
+            tx.unsafe<Row[]>(text, params as postgres.ParameterOrJSON<never>[], {
+              prepare: true,
+            }),
+          ),
+        mode,
+      );
+    },
+  };
 }

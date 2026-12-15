@@ -1,0 +1,18 @@
+# Відтворити: npm run demo (сценарій «межі пакета: відносний і глибокий імпорт, src/ і драйвер у пакеті, модуль → пакет»)
+# Очікування: відмова, у виводі /^(?=[\s\S]*app-via-package-name)(?=[\s\S]*not-to-unresolvable)(?=[\s\S]*package-no-app)(?=[\s\S]*package-allowlist)(?=[\s\S]*package-users)/; результат: OK
+# HEAD: 2214cfaeb97b65a94be847eb18ec84dbaac31f97
+
+$ npm run boundaries
+> splittrip@0.1.0 boundaries
+> depcruise src packages --config .dependency-cruiser.cjs
+
+
+  error package-users: src/modules/storage/index.ts → packages/trip-store/src/index.ts
+  error package-no-app: packages/trip-store/src/store.ts → src/modules/context/index.ts
+  error package-allowlist: packages/trip-store/src/store.ts → node_modules/postgres/src/index.js
+  error not-to-unresolvable: src/compose.ts → @splittrip/trip-store/src/store.ts
+  error no-non-package-json: packages/trip-store/src/store.ts → node_modules/postgres/src/index.js
+  error app-via-package-name: src/compose.ts → packages/trip-store/src/index.ts
+
+x 6 dependency violations (6 errors, 0 warnings). 43 modules, 108 dependencies cruised.
+[код виходу: 6]

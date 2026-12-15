@@ -21,7 +21,7 @@ import {
   expenseBody,
   idParams,
   idempotencyHeaders,
-  listTripsQuery,
+  pageQuery,
   participantBody,
   transferBody,
 } from '../schemas.ts';
@@ -55,6 +55,31 @@ interface TransferBody {
 
 interface TripParams {
   tripId: string;
+}
+
+interface PageQuery {
+  limit?: string;
+  cursor?: string;
+}
+
+/**
+ * `limit` із запиту (типово 20) і сторінка для сервісу — на 1 запис більша, щоб знати, чи є
+ * наступна, без окремого COUNT.
+ */
+function paging(query: PageQuery): { limit: number; page: { limit: number; cursor?: string } } {
+  const limit = query.limit === undefined ? DEFAULT_LIMIT : Number(query.limit);
+  const { cursor } = query;
+  return { limit, page: { limit: limit + 1, ...(cursor === undefined ? {} : { cursor }) } };
+}
+
+/** Перші `limit` записів і курсор: id останнього з них, якщо сховище віддало ще один. */
+function pageOf<T extends { readonly id: string }>(
+  found: readonly T[],
+  limit: number,
+): { items: readonly T[]; nextCursor: string | null } {
+  const items = found.slice(0, limit);
+  const last = items.at(-1);
+  return { items, nextCursor: found.length > limit && last !== undefined ? last.id : null };
 }
 
 function headerJson(trip: TripHeader) {
@@ -151,31 +176,26 @@ export function registerTripRoutes(app: FastifyInstance, deps: TripRouteDeps): v
       async (request, reply) => reply.code(201).send(tripJson(await trips.create(request.body))),
     );
 
-    scope.get<{ Querystring: { limit?: string; cursor?: string } }>(
+    scope.get<{ Querystring: PageQuery }>(
       '/trips',
-      { schema: { querystring: listTripsQuery } },
+      { schema: { querystring: pageQuery } },
       async (request) => {
-        const limit =
-          request.query.limit === undefined ? DEFAULT_LIMIT : Number(request.query.limit);
-        const { cursor } = request.query;
-        // Беремо на 1 більше, щоб знати, чи є наступна сторінка, без окремого COUNT.
-        const page = await trips.list({
-          limit: limit + 1,
-          ...(cursor === undefined ? {} : { cursor }),
-        });
-        const items = page.slice(0, limit);
-        const last = items.at(-1);
-        return {
-          items: items.map(headerJson),
-          nextCursor: page.length > limit && last !== undefined ? last.id : null,
-        };
+        const { limit, page } = paging(request.query);
+        const { items, nextCursor } = pageOf(await trips.list(page), limit);
+        return { items: items.map(headerJson), nextCursor };
       },
     );
 
-    scope.get<{ Params: TripParams }>(
+    // Витрати — сторінками, новіші першими; учасники й перекази — повністю (ADR-0036).
+    scope.get<{ Params: TripParams; Querystring: PageQuery }>(
       '/trips/:tripId',
-      { schema: { params: idParams('tripId') } },
-      async (request) => tripJson(await trips.get(request.params.tripId)),
+      { schema: { params: idParams('tripId'), querystring: pageQuery } },
+      async (request) => {
+        const { limit, page } = paging(request.query);
+        const trip = await trips.get(request.params.tripId, page);
+        const { items: expenses, nextCursor } = pageOf(trip.expenses, limit);
+        return { ...tripJson({ ...trip, expenses }), nextCursor };
+      },
     );
 
     scope.delete<{ Params: TripParams }>(

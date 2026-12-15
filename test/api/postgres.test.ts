@@ -10,9 +10,11 @@ import { randomUUID } from 'node:crypto';
 import { type Server, type Socket, createConnection, createServer } from 'node:net';
 import { after, before, describe, it } from 'node:test';
 
+import { createTripStore } from '@splittrip/trip-store';
 import postgres from 'postgres';
 
 import { type App, composeApp } from '../../src/compose.ts';
+import { currentUser, log } from '../../src/modules/context/index.ts';
 import { uuidv7 } from '../../src/modules/ids/index.ts';
 import { createPostgresStorage } from '../../src/modules/storage/index.ts';
 import { type Harness, MODE, type User, field, startHarness } from './harness.ts';
@@ -278,6 +280,8 @@ describe('сховище напряму: повтори й покинуті кл
 
   it('повторне create тієї самої поїздки (COMMIT з невідомим результатом) — без помилки', async () => {
     const storage = await createPostgresStorage({ url: DATABASE_URL, prepare: true });
+    // Репозиторій поїздок на Postgres — пакет над портом `db` (ADR-0034), як у compose.ts.
+    const trips = createTripStore({ db: storage.db, log, currentUser });
     const trip = {
       id: uuidv7(),
       ownerId: owner,
@@ -290,11 +294,11 @@ describe('сховище напряму: повтори й покинуті кл
       expenses: [],
       transfers: [],
     };
-    await storage.trips.create(trip);
-    await storage.trips.create(trip);
+    await trips.create(trip);
+    await trips.create(trip);
     const rows = await db`select 1 from trips where id = ${trip.id}`;
     assert.equal(rows.length, 1);
-    await assert.rejects(storage.trips.create({ ...trip, ownerId: randomUUID() }), /Інваріант/);
+    await assert.rejects(trips.create({ ...trip, ownerId: randomUUID() }), /Інваріант/);
     await storage.close();
   });
 

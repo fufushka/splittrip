@@ -50,8 +50,11 @@ export const createTripBody = {
   },
 } as const;
 
-/** `limit` — рядок (без приведення типів у Ajv), 1–100; перетворює роут. */
-export const listTripsQuery = {
+/**
+ * Сторінка `GET /trips` і витрат у `GET /trips/:id` (ADR-0036). `limit` — рядок (без
+ * приведення типів у Ajv), 1–100; перетворює роут.
+ */
+export const pageQuery = {
   type: 'object',
   additionalProperties: false,
   properties: {

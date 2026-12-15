@@ -1,10 +1,11 @@
 # Стандарт: перелік перевірок
 
-Версія: 0.6 · Статус: прийнято
+Версія: 0.8 · Статус: прийнято
 
 Інструменти для кожної перевірки обираються в ADR після вибору стеку; тут зафіксовано,
 **що** перевіряється, **коли** і **що блокується**. Точка запуску — `npm run …` (ADR-0014).
 Виняток — C16: їй потрібен Docker, тож вона є лише в CI (`ai/lab4/009`, п. 30).
+C12, C14, C18 і C19 теж потребують Docker, але запускаються через `npm run …`.
 «CI `<job>`» у колонці «Коли» — job workflow CI (розділ «CI»).
 
 | ID | Перевірка | Що перевіряється | Як запустити | Коли | Блокує |
@@ -14,18 +15,20 @@
 | C3 | Чистота репо | Немає заборонених файлів і секретів; файли без розширення — лише зі списку ([repository.md](repository.md)) | `npm run hygiene` | pre-commit, `npm run check`, CI `style` | коміт, мердж |
 | C4 | Повідомлення коміту | Формат за [commits.md](commits.md); якщо є трейлер `AI-Prompt`, файл промпту існує; у CI — кожен коміт PR чи push у `main` | автоматично (`npm run commit-msg -- <файл>`) | commit-msg, CI `commits` | коміт, мердж |
 | C5 | Статичний аналіз | Типи / статичний аналіз, 0 помилок | `npm run typecheck` | pre-push, `npm run check`, CI `build` | пуш, мердж |
-| C6 | Межі модулів | Імпорт лише через публічну точку входу; немає циклів і заборонених напрямів ([architecture.md](../docs/specs/lab2-api-db/architecture.md), розд. 2) | `npm run boundaries` | pre-push, `npm run check`, CI `build` | пуш, мердж |
-| C7 | Збірка | Проєкт збирається без помилок | `npm run build` | pre-push, `npm run check`, CI `build` | пуш, мердж |
+| C6 | Межі модулів | Імпорт лише через публічну точку входу; немає циклів і заборонених напрямів ([architecture.md](../docs/specs/lab2-api-db/architecture.md), розд. 2); застосунок імпортує пакет `packages/<name>` лише як `@splittrip/<name>`, пакет не імпортує `src/`, драйвери й адаптери своїх портів ([architecture.md](../docs/specs/lab5-perf-audit/architecture.md) лаби 5, розд. 12) | `npm run boundaries` | pre-push, `npm run check`, CI `build` | пуш, мердж |
+| C7 | Збірка | Проєкт збирається без помилок: спершу пакети `packages/*` (`dist/` з `.d.ts`), потім застосунок | `npm run build` | pre-push, `npm run check`, CI `build` | пуш, мердж |
 | C8 | Smoke | Старт, `GET /health`, `GET /version` за spec-fix-01 п. 1 | `npm run smoke` | pre-push, `npm run check`, CI `build` | пуш, мердж |
 | C9 | Слід ШІ | Список комітів для кожного промпту в `ai/` | `npm run ai-trace` | вручну, перед здачею | — (звіт) |
 | C10 | Демонстрація відмов | Кожна з C1–C8, C11 і C13 справді валиться на порушенні; чистий клон проходить `npm run check` | `npm run demo` | вручну, після зміни перевірок і перед здачею | — (звіти в `reports/`) |
 | C11 | API на статиці | Кожен рядок contract.md (успіх і помилки) на `STORAGE=memory` | `npm run test:api` | pre-push, `npm run check`, CI `test` | пуш, мердж |
 | C12 | API на БД | Той самий набір на `STORAGE=postgres` в окремій базі `run_<id>` (потрібен Docker) | `npm run test:api:db` | вручну, перед здачею | — (звіт) |
-| C13 | Покриття | Гілки ≥ 90% на кожному з `money`, `balances`, `trips/domain`, `trips/service`, `idempotency` і 100% на `balances` (за `BRF`/`BRH` вбудованого покриття Node, ADR-0023) на unit + API на `memory` | `npm run coverage` | pre-push, `npm run check`, CI `test` | пуш, мердж |
+| C13 | Покриття | Гілки ≥ 90% на кожному з `money`, `balances`, `trips/domain`, `trips/service`, `idempotency` і 100% на `balances` (за `BRF`/`BRH` вбудованого покриття Node, ADR-0023) на unit + API на `memory`; модуль, винесений у `packages/*`, лишається в переліку під своєю назвою, шляхи — у конфігу | `npm run coverage` | pre-push, `npm run check`, CI `test` | пуш, мердж |
 | C14 | Повний прогін | Docker → Supabase → `run_<id>` → unit → інтеграційні → E2E → пороги C13 на unit + інтеграційних; база й застосунок прибираються й після падіння (ADR-0024; потрібен Docker, у CI — Supabase у Docker на раннері) | `npm test` (звіт: `npm test -- --report`) | CI `test` | мердж |
-| C15 | Мутації | Stryker на `money`, `balances`, `trips/domain`, `trips/service` проти unit + API на `memory`; `break` 100% на `balances` (ADR-0022) | `npm run mutation -- before\|after` | вручну, перед здачею | — (звіти) |
-| C16 | Образ | `docker build` образу з `APP_VERSION` = SHA коміту; контейнер на `STORAGE=memory` віддає `GET /health` 200 і `GET /version` = SHA ([architecture.md](../docs/specs/lab4-ci-cd/architecture.md) лаби 4, розд. 5.1; потрібен Docker) | CI job `image` | CI `image` | мердж |
+| C15 | Мутації | Stryker на `money`, `balances`, `trips/domain`, `trips/service` проти unit + API на `memory`; `break` 100% на `balances` (ADR-0022); винесений модуль — як у C13 | `npm run mutation -- before\|after\|before2\|after2` | вручну, перед здачею | — (звіти) |
+| C16 | Образ | `docker build` образу з `APP_VERSION` = SHA коміту; контейнер на `STORAGE=memory` (застосунок з умовою `@splittrip/dist`, ADR-0033) віддає `GET /health` 200 і `GET /version` = SHA ([architecture.md](../docs/specs/lab4-ci-cd/architecture.md) лаби 4, розд. 5.1; потрібен Docker) | CI job `image` | CI `image` | мердж |
 | C17 | Міграції | squawk без порушень на міграціях структури з `0004`, `db/data` і `db/indexes` ([migrations.md](migrations.md)); squawk не запустився чи немає `db/migrations` → «не вдалося перевірити» | `npm run lint:migrations` | pre-commit, `npm run check`, CI `migrations` | коміт, мердж |
+| C18 | Навантаження | Сценарій лаби 5 (типовий, стрес, стейдж) на образі з SHA коміту: прогрів 30 с + 5 × 60 с (стейдж — прогрів 30 с + одне вікно 120 с); p50/p95/p99 і помилки кожного повтору, медіана й min–max; `/version` = SHA; SLO типового (p95 ≤ 200 мс, p99 ≤ 500 мс, помилок < 1%) порушено → код 1; збій інструмента чи брудне дерево → код 2 ([architecture.md](../docs/specs/lab5-perf-audit/architecture.md) лаби 5, розд. 5; ADR-0030) | `npm run load -- before\|after\|before2\|after2 [typical\|stress\|staging]` | вручну, на серіях «до» і «після» | — (звіти `load-*`) |
+| C19 | Профіль | Той самий образ із `--cpu-prof`: топ функцій, мс на запит і частка кожного модуля (CPU + SQL з `pg_stat_statements`), ELU, затримка event loop, пік RSS і `heapUsed`, `/version`; `.cpuprofile` не в репо (розд. 6; ADR-0031) | `npm run profile -- before\|after typical\|stress` | вручну, на серіях «до» і «після» | — (звіти `profile-*`) |
 
 ## Загальні цілі
 
@@ -52,9 +55,10 @@
 - Обхід hook-ів (`--no-verify`) заборонено; якщо перевірка хибна, її виправляють зміною
   стандарту або конфігу окремим комітом.
 - **Перевірка, що не може впасти, не рахується.** Для кожної з C1–C8, C11 і C13 у
-  `npm run demo` є сценарій, де вона відхиляє порушення; відмови C16, C17 і блокування
-  мерджу червоним job-ом доводить демо-PR лаби 4 (architecture лаби 4, розд. 10; звіти
-  `reports/23-demo-*`). Без такого сценарію перевірку не вважають готовою.
+  `npm run demo` є сценарій, де вона відхиляє порушення (C6 — ще й межу пакета, сценарій
+  10); відмови C16, C17 і блокування мерджу червоним job-ом доводить демо-PR лаби 4
+  (architecture лаби 4, розд. 10; звіти `reports/23-demo-*`). Без такого сценарію перевірку
+  не вважають готовою.
 - **Помилка інструмента = провал.** Скрипт перевірки розрізняє «порушень немає» і «не
   вдалося перевірити»; друге завершується ненульовим кодом, а не «чисто».
 - Звіт перевірки — реальний вивід команди в `docs/specs/labN-<slug>/reports/<ID>-<назва>.txt`
@@ -76,3 +80,13 @@
   «Міграції» (squawk; pre-commit, check, CI `migrations`); відмови C16, C17 доводить
   демо-PR. Причина: spec лаби 4, крит. 1, 2, 5, 23, 24 (`ai/lab4/003`, п. 3, 6, 8; `004`,
   п. 11, 14; `007`, п. 20–22; `009`, п. 25, 30). ID і назви C16, C17 — [AI].
+- 0.7 — C6: межа пакета `packages/<name>` і демо-сценарій 10; C7: збірка пакетів перед
+  застосунком; C13, C15: винесений модуль під своєю назвою, шляхи — у конфігах; C16: умова
+  `@splittrip/dist`; нові C18 «Навантаження» і C19 «Профіль» (вручну, звіти). Причина:
+  spec лаби 5, крит. 1–4, 7, 8, 18 (`ai/lab5/009`, п. 33, 35). ID, назви й формулювання —
+  [AI].
+- 0.8 — дві розбіжності 0.7 зі скриптами: C19 — сценарій профілю обов'язковий
+  (`scripts/perf/profile.ts`), C18 — стейдж міряється одним вікном 120 с, а не 5 × 60 с
+  (`scripts/perf/load.ts`); C15 і C18 — серії `before2` / `after2` кроку усунення боттлнеку
+  `get_trip`, серії `before` / `after` і їхні звіти не змінюються. Причина: spec-fix-02 лаби 5,
+  п. 6, 8 (`ai/lab5/039`, `040`).

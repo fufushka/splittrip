@@ -1,0 +1,8 @@
+9. npm workspaces у цьому репо (Recommended)
+10. Ручний DI через фабрики (Recommended)
+11. p95 найважчого + масштабування (Recommended)
+12. Детермінований тест у CI + пороги k6 (Recommended)
+13. 5 × 60 с, 1 CPU / 512 MB (Recommended)
+14. «Рік роботи» ~1 млн витрат (Recommended)
+15. p95 ≤ 200 мс, p99 ≤ 500 мс, <1% помилок (Recommended)
+16. 1–2 VU × 2 хв, прибрати дані (Recommended)
